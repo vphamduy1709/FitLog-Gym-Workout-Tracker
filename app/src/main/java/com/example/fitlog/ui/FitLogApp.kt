@@ -1,0 +1,124 @@
+package com.example.fitlog.ui
+
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.navigation.NavDestination.Companion.hierarchy
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import com.example.fitlog.ui.catalog.CatalogScreen
+import com.example.fitlog.ui.history.HistoryScreen
+import com.example.fitlog.ui.home.HomeScreen
+import com.example.fitlog.ui.logger.ActiveWorkoutScreen
+import com.example.fitlog.ui.navigation.TopLevelDestination
+
+@Composable
+fun FitLogApp(
+    windowSize: WindowWidthSizeClass,
+    modifier: Modifier = Modifier
+) {
+    val navController = rememberNavController()
+    val navBackStackEntry by navController.currentBackStackEntryAsState()
+    val currentDestination = navBackStackEntry?.destination
+    val useNavigationRail = windowSize != WindowWidthSizeClass.Compact
+
+    val navigateToTopLevel: (TopLevelDestination) -> Unit = { destination ->
+        navController.navigate(destination.route) {
+            popUpTo(navController.graph.findStartDestination().id) {
+                saveState = true
+            }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
+
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        bottomBar = {
+            if (!useNavigationRail) {
+                NavigationBar {
+                    TopLevelDestination.entries.forEach { destination ->
+                        val selected = currentDestination?.hierarchy?.any {
+                            it.route == destination.route
+                        } == true
+                        NavigationBarItem(
+                            selected = selected,
+                            onClick = { navigateToTopLevel(destination) },
+                            icon = {
+                                Icon(
+                                    imageVector = destination.icon,
+                                    contentDescription = destination.label
+                                )
+                            },
+                            label = { Text(destination.label) }
+                        )
+                    }
+                }
+            }
+        }
+    ) { innerPadding ->
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+        ) {
+            if (useNavigationRail) {
+                NavigationRail {
+                    TopLevelDestination.entries.forEach { destination ->
+                        val selected = currentDestination?.hierarchy?.any {
+                            it.route == destination.route
+                        } == true
+                        NavigationRailItem(
+                            selected = selected,
+                            onClick = { navigateToTopLevel(destination) },
+                            icon = {
+                                Icon(
+                                    imageVector = destination.icon,
+                                    contentDescription = destination.label
+                                )
+                            },
+                            label = { Text(destination.label) }
+                        )
+                    }
+                }
+            }
+
+            NavHost(
+                navController = navController,
+                startDestination = TopLevelDestination.HOME.route,
+                modifier = Modifier.weight(1f)
+            ) {
+                composable(TopLevelDestination.HOME.route) {
+                    HomeScreen(
+                        onStartEmptyWorkout = {
+                            navigateToTopLevel(TopLevelDestination.LOGGER)
+                        }
+                    )
+                }
+                composable(TopLevelDestination.CATALOG.route) {
+                    CatalogScreen()
+                }
+                composable(TopLevelDestination.LOGGER.route) {
+                    ActiveWorkoutScreen()
+                }
+                composable(TopLevelDestination.HISTORY.route) {
+                    HistoryScreen()
+                }
+            }
+        }
+    }
+}

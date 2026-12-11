@@ -69,7 +69,7 @@ flowchart LR
 
 | Mã | Tên công việc | Phụ trách | Phụ thuộc | Tiêu chí hoàn thành (Definition of Done) | Trạng thái |
 | :--- | :--- | :---: | :---: | :--- | :---: |
-| **`CAT-01`** | Kết nối REST API bài tập với Retrofit & Moshi | Dev A | `CORE-02` | Viết `ExerciseApiService`, DTO + mapper sang `Exercise`, và `NetworkExerciseRepository` (có cache trên RAM sau lần tải đầu tiên); xử lý `IOException` / lỗi mạng an toàn trong Coroutine. | `[ ]` |
+| **`CAT-01`** | Kết nối REST API bài tập với Retrofit & Moshi | Dev A | `CORE-02` | Viết `ExerciseApiService`, DTO + mapper sang `Exercise`, và `NetworkExerciseRepository` (có cache trên RAM sau lần tải đầu tiên); xử lý `IOException` / lỗi mạng an toàn trong Coroutine. | `[x]` |
 | **`CAT-02`** | Màn hình Thư viện bài tập (`Exercise Catalog`) | Dev A | `CAT-01` | `CatalogViewModel` dùng `Flow.combine()` (Search + `FilterChip` nhóm cơ + API) phát `StateFlow<CatalogUiState>` (`Loading`, `Success`, `Error` có nút *Thử lại*); nút đổi List ↔ Grid lưu qua **DataStore** (`isGridLayout`); hiển thị ảnh `AsyncImage` (Coil). | `[ ]` |
 | **`CAT-03`** | Màn hình Chi tiết bài tập & Mở YouTube | Dev A | `CAT-02` | Hiển thị ảnh lớn, nhóm cơ, dụng cụ, các bước thực hiện; bấm nút *"Xem video hướng dẫn"* mở đúng tìm kiếm bài tập trên YouTube qua Implicit Intent (`Intent.ACTION_VIEW`). | `[ ]` |
 | **`HOME-01`** | Màn hình Trang chủ (`Home / Dashboard`) | Dev A | `CORE-02` | Hiển thị thẻ thống kê tuần này (số buổi tập, tổng Volume tính bằng hàm mở rộng, tổng số hiệp); nút *"Bắt đầu buổi tập trống"* và 4 thẻ *Preset Routines* (*Push, Pull, Leg, Full Body*). *(Dùng `FakeWorkoutRepository` trước, ghép Room ở `INT-01`)*. | `[ ]` |

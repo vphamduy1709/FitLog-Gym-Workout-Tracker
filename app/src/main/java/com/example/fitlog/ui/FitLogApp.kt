@@ -1,6 +1,7 @@
 package com.example.fitlog.ui
 
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
@@ -75,6 +76,9 @@ fun FitLogApp(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
+                // Mark the Scaffold padding as consumed so screens using imePadding()
+                // only add the part of the keyboard that is not already covered.
+                .consumeWindowInsets(innerPadding)
         ) {
             if (useNavigationRail) {
                 NavigationRail {

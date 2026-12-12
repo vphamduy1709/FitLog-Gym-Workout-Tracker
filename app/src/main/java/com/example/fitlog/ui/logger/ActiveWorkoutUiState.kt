@@ -5,7 +5,8 @@ import com.example.fitlog.data.model.MuscleGroup
 
 /**
  * One set row being edited. Weight and reps are kept as raw text so partially typed
- * values (e.g. "62.") are not lost; they are converted to `WorkoutSet` when saving (LOG-02).
+ * values (e.g. "62.") are not lost; they are converted to `WorkoutSet` when saving
+ * (see `toCompletedWorkoutSets`).
  *
  * @property id stable local key used by Compose lists and events (not the Room id).
  */
@@ -37,15 +38,43 @@ sealed interface ExercisePickerState {
 }
 
 /**
+ * Countdown shown after a set is completed.
+ *
+ * @property totalSeconds full length of the current rest, including any `+15s`; used for progress.
+ */
+data class RestTimerState(
+    val remainingSeconds: Int,
+    val totalSeconds: Int
+) {
+    val progress: Float
+        get() = if (totalSeconds <= 0) 0f else remainingSeconds.toFloat() / totalSeconds
+}
+
+/** Rest lengths the user can pick; the choice is stored in Preferences DataStore. */
+val REST_DURATION_OPTIONS: List<Int> = listOf(60, 90, 120)
+const val DEFAULT_REST_SECONDS: Int = 60
+
+/**
  * Immutable UI state of the Active Workout Logger screen.
  *
  * @property startTimeMillis when the first exercise was added; `null` until the workout starts.
+ * @property defaultRestSeconds rest length read from DataStore, used when a set is completed.
+ * @property restTimer running rest countdown, or `null` when no rest is in progress.
+ * @property isSaving `true` while the workout is being written to the repository.
+ * @property finishError message shown when the workout cannot be finished or saved.
+ * @property savedSessionId id of the session just saved; the screen navigates to History once
+ *   and then calls `onWorkoutSavedHandled()`.
  */
 data class ActiveWorkoutUiState(
     val startTimeMillis: Long? = null,
     val elapsedSeconds: Long = 0L,
     val exercises: List<LoggedExercise> = emptyList(),
-    val picker: ExercisePickerState = ExercisePickerState.Hidden
+    val picker: ExercisePickerState = ExercisePickerState.Hidden,
+    val defaultRestSeconds: Int = DEFAULT_REST_SECONDS,
+    val restTimer: RestTimerState? = null,
+    val isSaving: Boolean = false,
+    val finishError: String? = null,
+    val savedSessionId: Long? = null
 ) {
     val isStarted: Boolean get() = startTimeMillis != null
 }

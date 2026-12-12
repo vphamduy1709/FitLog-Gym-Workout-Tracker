@@ -117,7 +117,11 @@ fun FitLogApp(
                     CatalogScreen()
                 }
                 composable(TopLevelDestination.LOGGER.route) {
-                    ActiveWorkoutScreen()
+                    ActiveWorkoutScreen(
+                        onWorkoutSaved = {
+                            navigateToTopLevel(TopLevelDestination.HISTORY)
+                        }
+                    )
                 }
                 composable(TopLevelDestination.HISTORY.route) {
                     HistoryScreen()

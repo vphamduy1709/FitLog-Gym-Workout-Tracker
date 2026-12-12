@@ -7,7 +7,11 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.fitlog.FitLogApplication
 import com.example.fitlog.data.model.Exercise
+import com.example.fitlog.data.model.WorkoutSession
+import com.example.fitlog.data.model.calculateSessionVolume
 import com.example.fitlog.data.repository.ExerciseRepository
+import com.example.fitlog.data.repository.UserPreferencesRepository
+import com.example.fitlog.data.repository.WorkoutRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -20,16 +24,23 @@ import kotlinx.coroutines.launch
 import java.io.IOException
 
 private const val TICK_MILLIS = 1_000L
+private const val REST_EXTENSION_SECONDS = 15
 private const val DEFAULT_LOAD_ERROR = "Không tải được danh sách bài tập."
+internal const val NO_COMPLETED_SET_ERROR =
+    "Hãy tick hoàn thành ít nhất 1 hiệp (có số reps) trước khi kết thúc buổi tập."
+internal const val SAVE_FAILED_ERROR = "Không lưu được buổi tập. Vui lòng thử lại."
 
 /**
  * ViewModel of the Active Workout Logger (Lesson 7: survives configuration changes,
- * exposes an immutable [StateFlow] of [ActiveWorkoutUiState]; Lesson 8: coroutine timer).
+ * exposes an immutable [StateFlow] of [ActiveWorkoutUiState]; Lesson 8: coroutine timers;
+ * Lesson 9: rest length from Preferences DataStore, workout saved through [WorkoutRepository]).
  *
  * @param clock current time in millis, injectable so tests can use virtual time.
  */
 class ActiveWorkoutViewModel(
     private val exerciseRepository: ExerciseRepository,
+    private val workoutRepository: WorkoutRepository,
+    private val userPreferencesRepository: UserPreferencesRepository,
     private val clock: () -> Long = System::currentTimeMillis
 ) : ViewModel() {
 
@@ -38,8 +49,18 @@ class ActiveWorkoutViewModel(
 
     private var nextSetId = 1L
     private var timerJob: Job? = null
+    private var restJob: Job? = null
+    private var restEndMillis = 0L
     private var pickerJob: Job? = null
     private var allExercises: List<Exercise>? = null
+
+    init {
+        viewModelScope.launch {
+            userPreferencesRepository.defaultRestSeconds.collect { seconds ->
+                _uiState.update { it.copy(defaultRestSeconds = seconds) }
+            }
+        }
+    }
 
     // region Exercise picker (ModalBottomSheet)
 
@@ -145,9 +166,21 @@ class ActiveWorkoutViewModel(
         updateSet(exerciseId, setId) { it.copy(repsText = sanitizeRepsInput(input)) }
     }
 
-    /** Marks a set as done or not done. Rest timer on completion is added in LOG-02. */
+    /**
+     * Marks a set as done or not done. Ticking a set (not done -> done) starts a new rest
+     * countdown; unticking leaves a running countdown alone.
+     */
     fun toggleSetCompleted(exerciseId: String, setId: Long, isCompleted: Boolean) {
+        val wasCompleted = _uiState.value.exercises
+            .firstOrNull { it.exerciseId == exerciseId }
+            ?.sets?.firstOrNull { it.id == setId }
+            ?.isCompleted
+            ?: return
         updateSet(exerciseId, setId) { it.copy(isCompleted = isCompleted) }
+        if (isCompleted && !wasCompleted) {
+            _uiState.update { it.copy(finishError = null) }
+            startRestTimer()
+        }
     }
 
     private fun updateExercise(exerciseId: String, transform: (LoggedExercise) -> LoggedExercise) {
@@ -188,13 +221,126 @@ class ActiveWorkoutViewModel(
 
     // endregion
 
+    // region Rest timer
+
+    /** Saves the preferred rest length (60/90/120 s) to DataStore; used by the next rest. */
+    fun selectRestDuration(seconds: Int) {
+        viewModelScope.launch { userPreferencesRepository.saveDefaultRestSeconds(seconds) }
+    }
+
+    /** Adds 15 seconds to the running rest. */
+    fun addRestTime() {
+        val current = _uiState.value.restTimer ?: return
+        restEndMillis += REST_EXTENSION_SECONDS * TICK_MILLIS
+        _uiState.update {
+            it.copy(
+                restTimer = current.copy(
+                    remainingSeconds = current.remainingSeconds + REST_EXTENSION_SECONDS,
+                    totalSeconds = current.totalSeconds + REST_EXTENSION_SECONDS
+                )
+            )
+        }
+    }
+
+    /** Ends the rest immediately. */
+    fun skipRest() {
+        restJob?.cancel()
+        _uiState.update { it.copy(restTimer = null) }
+    }
+
+    /**
+     * Restarts the countdown from the DataStore rest length. Like the elapsed timer, the remaining
+     * time is derived from a fixed end time, and the loop runs in `viewModelScope` so it keeps
+     * counting through rotation.
+     */
+    private fun startRestTimer() {
+        val totalSeconds = _uiState.value.defaultRestSeconds
+        restJob?.cancel()
+        restEndMillis = clock() + totalSeconds * TICK_MILLIS
+        _uiState.update { it.copy(restTimer = RestTimerState(totalSeconds, totalSeconds)) }
+        restJob = viewModelScope.launch {
+            while (isActive) {
+                val remainingMillis = restEndMillis - clock()
+                if (remainingMillis <= 0L) {
+                    _uiState.update { it.copy(restTimer = null) }
+                    break
+                }
+                // Round up so the bar shows "1" during the last second, never "0".
+                val remainingSeconds = ((remainingMillis + TICK_MILLIS - 1) / TICK_MILLIS).toInt()
+                _uiState.update { state ->
+                    val timer = state.restTimer ?: return@update state
+                    state.copy(restTimer = timer.copy(remainingSeconds = remainingSeconds))
+                }
+                delay(TICK_MILLIS)
+            }
+        }
+    }
+
+    // endregion
+
+    // region Finish workout
+
+    /**
+     * Validates that at least one set is completed, computes the total volume and saves the
+     * session. On success the logger is reset and [ActiveWorkoutUiState.savedSessionId] is set
+     * so the screen can navigate to History.
+     */
+    fun finishWorkout() {
+        val state = _uiState.value
+        if (state.isSaving) return
+        val sets = state.exercises.toCompletedWorkoutSets()
+        if (sets.isEmpty()) {
+            _uiState.update { it.copy(finishError = NO_COMPLETED_SET_ERROR) }
+            return
+        }
+        val now = clock()
+        val start = state.startTimeMillis ?: now
+        val session = WorkoutSession(
+            title = defaultWorkoutTitle(start),
+            startTimeMillis = start,
+            durationSeconds = ((now - start) / TICK_MILLIS).coerceAtLeast(0L),
+            totalVolumeKg = sets.calculateSessionVolume()
+        )
+        _uiState.update { it.copy(isSaving = true, finishError = null) }
+        viewModelScope.launch {
+            try {
+                val sessionId = workoutRepository.saveWorkoutSession(session, sets)
+                timerJob?.cancel()
+                restJob?.cancel()
+                _uiState.update { current ->
+                    ActiveWorkoutUiState(
+                        defaultRestSeconds = current.defaultRestSeconds,
+                        savedSessionId = sessionId
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Room reports failures as runtime exceptions (e.g. SQLiteException).
+                _uiState.update { it.copy(isSaving = false, finishError = SAVE_FAILED_ERROR) }
+            }
+        }
+    }
+
+    /** Called by the screen after it has navigated away for [ActiveWorkoutUiState.savedSessionId]. */
+    fun onWorkoutSavedHandled() {
+        _uiState.update { it.copy(savedSessionId = null) }
+    }
+
+    // endregion
+
     companion object {
-        /** Manual DI (Lesson 8): pulls the repository from [FitLogApplication.container]. */
+        /** Manual DI (Lesson 8): pulls the repositories from [FitLogApplication.container]. */
         val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 val application =
                     this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY] as FitLogApplication
-                ActiveWorkoutViewModel(application.container.exerciseRepository)
+                val container = application.container
+                ActiveWorkoutViewModel(
+                    exerciseRepository = container.exerciseRepository,
+                    workoutRepository = container.workoutRepository,
+                    userPreferencesRepository = container.userPreferencesRepository
+                )
             }
         }
     }

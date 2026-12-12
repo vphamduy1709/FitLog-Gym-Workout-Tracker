@@ -1,6 +1,9 @@
 package com.example.fitlog.ui.logger
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -9,6 +12,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -20,13 +25,18 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -37,18 +47,33 @@ import com.example.fitlog.data.model.MuscleGroup
 import com.example.fitlog.ui.logger.components.ExerciseCard
 import com.example.fitlog.ui.logger.components.ExercisePickerSheet
 import com.example.fitlog.ui.logger.components.LoggerTestTags
+import com.example.fitlog.ui.logger.components.RestDurationSelector
+import com.example.fitlog.ui.logger.components.RestTimerBar
 import com.example.fitlog.ui.theme.FitlogTheme
 
 /**
  * Stateful entry point of the logger: owns the ViewModel and hoists all state
  * into the stateless [ActiveWorkoutContent].
+ *
+ * @param onWorkoutSaved called once after the workout has been saved (navigates to History).
  */
 @Composable
 fun ActiveWorkoutScreen(
+    onWorkoutSaved: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: ActiveWorkoutViewModel = viewModel(factory = ActiveWorkoutViewModel.Factory)
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val currentOnWorkoutSaved by rememberUpdatedState(onWorkoutSaved)
+
+    // One-shot navigation driven by state: navigate, then tell the ViewModel it was handled.
+    LaunchedEffect(uiState.savedSessionId) {
+        if (uiState.savedSessionId != null) {
+            currentOnWorkoutSaved()
+            viewModel.onWorkoutSavedHandled()
+        }
+    }
+
     ActiveWorkoutContent(
         uiState = uiState,
         onAddExerciseClick = viewModel::openExercisePicker,
@@ -61,10 +86,15 @@ fun ActiveWorkoutScreen(
         onWeightChange = viewModel::updateWeight,
         onRepsChange = viewModel::updateReps,
         onSetCompletedChange = viewModel::toggleSetCompleted,
+        onRestDurationSelect = viewModel::selectRestDuration,
+        onAddRestTime = viewModel::addRestTime,
+        onSkipRest = viewModel::skipRest,
+        onFinishWorkout = viewModel::finishWorkout,
         modifier = modifier
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ActiveWorkoutContent(
     uiState: ActiveWorkoutUiState,
@@ -78,20 +108,38 @@ fun ActiveWorkoutContent(
     onWeightChange: (exerciseId: String, setId: Long, input: String) -> Unit,
     onRepsChange: (exerciseId: String, setId: Long, input: String) -> Unit,
     onSetCompletedChange: (exerciseId: String, setId: Long, isCompleted: Boolean) -> Unit,
+    onRestDurationSelect: (seconds: Int) -> Unit,
+    onAddRestTime: () -> Unit,
+    onSkipRest: () -> Unit,
+    onFinishWorkout: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Column(modifier = modifier.fillMaxSize()) {
+    // While typing, the rest-length chips and the bottom bar are hidden so the set inputs keep
+    // enough room above the keyboard (e.g. in landscape). The rest timer keeps running.
+    val isTyping = WindowInsets.isImeVisible
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .imePadding()
+    ) {
         WorkoutHeader(
             elapsedSeconds = uiState.elapsedSeconds,
             isStarted = uiState.isStarted
         )
+        if (!isTyping) {
+            RestDurationSelector(
+                selectedSeconds = uiState.defaultRestSeconds,
+                onSelect = onRestDurationSelect,
+                modifier = Modifier.padding(horizontal = 16.dp)
+            )
+        }
         if (uiState.exercises.isEmpty()) {
             EmptyWorkout(onAddExerciseClick = onAddExerciseClick)
         } else {
             LazyColumn(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .imePadding(),
+                    .weight(1f)
+                    .fillMaxWidth(),
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
@@ -122,6 +170,14 @@ fun ActiveWorkoutContent(
                         Text(text = "Thêm bài tập", modifier = Modifier.padding(start = 8.dp))
                     }
                 }
+            }
+            if (!isTyping) {
+                WorkoutBottomBar(
+                    uiState = uiState,
+                    onAddRestTime = onAddRestTime,
+                    onSkipRest = onSkipRest,
+                    onFinishWorkout = onFinishWorkout
+                )
             }
         }
     }
@@ -167,6 +223,59 @@ private fun WorkoutHeader(elapsedSeconds: Long, isStarted: Boolean) {
                 .testTag(LoggerTestTags.ELAPSED_TIME)
                 .clearAndSetSemantics { contentDescription = "Thời gian tập $elapsedText" }
         )
+    }
+}
+
+/** Rest countdown (when running), validation/save error and the "finish workout" button. */
+@Composable
+private fun WorkoutBottomBar(
+    uiState: ActiveWorkoutUiState,
+    onAddRestTime: () -> Unit,
+    onSkipRest: () -> Unit,
+    onFinishWorkout: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        uiState.restTimer?.let { restTimer ->
+            RestTimerBar(
+                restTimer = restTimer,
+                onAddTime = onAddRestTime,
+                onSkip = onSkipRest,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+        uiState.finishError?.let { message ->
+            Text(
+                text = message,
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier
+                    .testTag(LoggerTestTags.FINISH_ERROR)
+                    .semantics { liveRegion = LiveRegionMode.Polite }
+            )
+        }
+        Button(
+            onClick = onFinishWorkout,
+            enabled = !uiState.isSaving,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag(LoggerTestTags.FINISH_WORKOUT_BUTTON)
+        ) {
+            if (uiState.isSaving) {
+                CircularProgressIndicator(
+                    strokeWidth = 2.dp,
+                    modifier = Modifier.size(20.dp)
+                )
+                Text(text = "Đang lưu...", modifier = Modifier.padding(start = 8.dp))
+            } else {
+                Icon(imageVector = Icons.Filled.CheckCircle, contentDescription = null)
+                Text(text = "Hoàn thành buổi tập", modifier = Modifier.padding(start = 8.dp))
+            }
+        }
     }
 }
 
@@ -245,6 +354,32 @@ private fun ActiveWorkoutInProgressPreview() {
     }
 }
 
+@Preview(showBackground = true, name = "Resting after a set")
+@Composable
+private fun ActiveWorkoutRestingPreview() {
+    FitlogTheme {
+        ActiveWorkoutPreviewContent(
+            ActiveWorkoutUiState(
+                startTimeMillis = 0L,
+                elapsedSeconds = 1_260L,
+                exercises = listOf(
+                    LoggedExercise(
+                        exerciseId = "barbell_squat",
+                        exerciseName = "Barbell Back Squat",
+                        muscleGroup = MuscleGroup.LEGS,
+                        sets = listOf(
+                            SetInput(1L, "80", "8", isCompleted = true),
+                            SetInput(2L, "80", "8")
+                        )
+                    )
+                ),
+                defaultRestSeconds = 90,
+                restTimer = RestTimerState(remainingSeconds = 62, totalSeconds = 90)
+            )
+        )
+    }
+}
+
 @Composable
 private fun ActiveWorkoutPreviewContent(uiState: ActiveWorkoutUiState) {
     ActiveWorkoutContent(
@@ -258,6 +393,10 @@ private fun ActiveWorkoutPreviewContent(uiState: ActiveWorkoutUiState) {
         onRemoveSet = { _, _ -> },
         onWeightChange = { _, _, _ -> },
         onRepsChange = { _, _, _ -> },
-        onSetCompletedChange = { _, _, _ -> }
+        onSetCompletedChange = { _, _, _ -> },
+        onRestDurationSelect = {},
+        onAddRestTime = {},
+        onSkipRest = {},
+        onFinishWorkout = {}
     )
 }

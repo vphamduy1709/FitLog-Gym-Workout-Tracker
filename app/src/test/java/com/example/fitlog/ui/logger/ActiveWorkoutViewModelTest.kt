@@ -4,7 +4,9 @@ import androidx.lifecycle.viewModelScope
 import com.example.fitlog.data.model.Exercise
 import com.example.fitlog.data.model.MuscleGroup
 import com.example.fitlog.data.repository.ExerciseRepository
+import com.example.fitlog.testutil.FakeUserPreferencesRepository
 import com.example.fitlog.testutil.MainDispatcherRule
+import com.example.fitlog.testutil.RecordingWorkoutRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.TestScope
@@ -14,6 +16,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -49,12 +52,35 @@ class ActiveWorkoutViewModelTest {
 
     private val createdViewModels = mutableListOf<ActiveWorkoutViewModel>()
 
+    private val workoutRepository = RecordingWorkoutRepository()
+    private val preferences = FakeUserPreferencesRepository(defaultRestSeconds = 90)
+
+    /** Creates the ViewModel and lets its DataStore collector deliver the first value. */
     private fun TestScope.createViewModel(
         repository: ExerciseRepository = FakeExerciseRepository(listOf(benchPress, squat, curl))
     ) = ActiveWorkoutViewModel(
         exerciseRepository = repository,
+        workoutRepository = workoutRepository,
+        userPreferencesRepository = preferences,
         clock = { testScheduler.currentTime }
-    ).also { createdViewModels += it }
+    ).also {
+        createdViewModels += it
+        runCurrent()
+    }
+
+    /** Adds bench press with one set of [weight] x [reps] and optionally ticks it. */
+    private fun ActiveWorkoutViewModel.logBenchSet(
+        weight: String,
+        reps: String,
+        completed: Boolean = true
+    ): Long {
+        if (state.exercises.none { it.exerciseId == "bench_press" }) addExercise(benchPress) else addSet("bench_press")
+        val setId = setsOf("bench_press").last().id
+        updateWeight("bench_press", setId, weight)
+        updateReps("bench_press", setId, reps)
+        if (completed) toggleSetCompleted("bench_press", setId, true)
+        return setId
+    }
 
     /**
      * The elapsed timer loops forever in `viewModelScope` on the test scheduler,
@@ -296,6 +322,216 @@ class ActiveWorkoutViewModelTest {
         // Assert
         assertEquals(1, repository.getExercisesCalls)
         assertTrue(viewModel.state.picker is ExercisePickerState.Success)
+    }
+
+    // endregion
+    // region Rest timer
+
+    @Test
+    fun toggleSetCompleted_tickSet_startsRestTimerWithDataStoreSeconds() = runLoggerTest {
+        // Arrange
+        val viewModel = createViewModel()
+        viewModel.addExercise(benchPress)
+        val setId = viewModel.setsOf("bench_press").first().id
+
+        // Act
+        viewModel.toggleSetCompleted("bench_press", setId, true)
+
+        // Assert
+        assertEquals(RestTimerState(remainingSeconds = 90, totalSeconds = 90), viewModel.state.restTimer)
+    }
+
+    @Test
+    fun toggleSetCompleted_untickSet_doesNotStartRestTimer() = runLoggerTest {
+        // Arrange
+        val viewModel = createViewModel()
+        viewModel.addExercise(benchPress)
+        val setId = viewModel.setsOf("bench_press").first().id
+
+        // Act
+        viewModel.toggleSetCompleted("bench_press", setId, false)
+
+        // Assert
+        assertNull(viewModel.state.restTimer)
+    }
+
+    @Test
+    fun restTimer_afterThreeSeconds_countsDown() = runLoggerTest {
+        // Arrange
+        val viewModel = createViewModel()
+        viewModel.logBenchSet("60", "10")
+        runCurrent()
+
+        // Act
+        advanceTimeBy(3_000L)
+        runCurrent()
+
+        // Assert
+        assertEquals(87, viewModel.state.restTimer?.remainingSeconds)
+    }
+
+    @Test
+    fun restTimer_whenTimeIsUp_hidesTimer() = runLoggerTest {
+        // Arrange
+        val viewModel = createViewModel()
+        viewModel.logBenchSet("60", "10")
+        runCurrent()
+
+        // Act
+        advanceTimeBy(90_000L)
+        runCurrent()
+
+        // Assert
+        assertNull(viewModel.state.restTimer)
+    }
+
+    @Test
+    fun addRestTime_runningTimer_addsFifteenSecondsToRemainingAndTotal() = runLoggerTest {
+        // Arrange
+        val viewModel = createViewModel()
+        viewModel.logBenchSet("60", "10")
+        runCurrent()
+        advanceTimeBy(10_000L)
+        runCurrent()
+
+        // Act
+        viewModel.addRestTime()
+        advanceTimeBy(1_000L)
+        runCurrent()
+
+        // Assert
+        assertEquals(RestTimerState(remainingSeconds = 94, totalSeconds = 105), viewModel.state.restTimer)
+    }
+
+    @Test
+    fun skipRest_runningTimer_hidesTimerAndStaysHidden() = runLoggerTest {
+        // Arrange
+        val viewModel = createViewModel()
+        viewModel.logBenchSet("60", "10")
+        runCurrent()
+
+        // Act
+        viewModel.skipRest()
+        advanceTimeBy(5_000L)
+        runCurrent()
+
+        // Assert
+        assertNull(viewModel.state.restTimer)
+    }
+
+    @Test
+    fun selectRestDuration_120_savesToDataStoreAndUsesItForNextRest() = runLoggerTest {
+        // Arrange
+        val viewModel = createViewModel()
+
+        // Act
+        viewModel.selectRestDuration(120)
+        runCurrent()
+        viewModel.logBenchSet("60", "10")
+
+        // Assert
+        assertEquals(120, viewModel.state.defaultRestSeconds)
+        assertEquals(120, viewModel.state.restTimer?.totalSeconds)
+    }
+
+    // endregion
+
+    // region Finish workout
+
+    @Test
+    fun finishWorkout_noCompletedSet_showsErrorAndSavesNothing() = runLoggerTest {
+        // Arrange
+        val viewModel = createViewModel()
+        viewModel.logBenchSet("60", "10", completed = false)
+
+        // Act
+        viewModel.finishWorkout()
+        runCurrent()
+
+        // Assert
+        assertEquals(NO_COMPLETED_SET_ERROR, viewModel.state.finishError)
+        assertTrue(workoutRepository.savedSessions.isEmpty())
+        assertEquals(1, viewModel.state.exercises.size)
+    }
+
+    @Test
+    fun finishWorkout_completedSets_savesSessionWithVolumeDurationAndCompletedSetsOnly() = runLoggerTest {
+        // Arrange
+        val viewModel = createViewModel()
+        viewModel.logBenchSet("60", "10")
+        viewModel.logBenchSet("62.5", "8")
+        viewModel.logBenchSet("65", "5", completed = false)
+        advanceTimeBy(600_000L)
+
+        // Act
+        viewModel.finishWorkout()
+        runCurrent()
+
+        // Assert
+        val saved = workoutRepository.savedSessions.single()
+        assertEquals(1_100.0, saved.session.totalVolumeKg, 0.001)
+        assertEquals(600L, saved.session.durationSeconds)
+        assertEquals(0L, saved.session.startTimeMillis)
+        assertTrue(saved.session.title.startsWith("Buổi tập "))
+        assertEquals(listOf(1, 2), saved.sets.map { it.setNumber })
+        assertTrue(saved.sets.all { it.isCompleted })
+    }
+
+    @Test
+    fun finishWorkout_saveSucceeds_resetsLoggerAndExposesSavedSessionId() = runLoggerTest {
+        // Arrange
+        val viewModel = createViewModel()
+        viewModel.logBenchSet("60", "10")
+        runCurrent()
+
+        // Act
+        viewModel.finishWorkout()
+        runCurrent()
+        advanceTimeBy(5_000L)
+        runCurrent()
+
+        // Assert
+        val state = viewModel.state
+        assertEquals(1L, state.savedSessionId)
+        assertTrue(state.exercises.isEmpty())
+        assertFalse(state.isStarted)
+        assertEquals(0L, state.elapsedSeconds)
+        assertNull(state.restTimer)
+        assertFalse(state.isSaving)
+        assertEquals(90, state.defaultRestSeconds)
+    }
+
+    @Test
+    fun onWorkoutSavedHandled_afterSave_clearsSavedSessionId() = runLoggerTest {
+        // Arrange
+        val viewModel = createViewModel()
+        viewModel.logBenchSet("60", "10")
+        viewModel.finishWorkout()
+        runCurrent()
+
+        // Act
+        viewModel.onWorkoutSavedHandled()
+
+        // Assert
+        assertNull(viewModel.state.savedSessionId)
+    }
+
+    @Test
+    fun finishWorkout_saveFails_keepsWorkoutAndShowsError() = runLoggerTest {
+        // Arrange
+        workoutRepository.failure = IllegalStateException("disk full")
+        val viewModel = createViewModel()
+        viewModel.logBenchSet("60", "10")
+
+        // Act
+        viewModel.finishWorkout()
+        runCurrent()
+
+        // Assert
+        assertEquals(SAVE_FAILED_ERROR, viewModel.state.finishError)
+        assertFalse(viewModel.state.isSaving)
+        assertNull(viewModel.state.savedSessionId)
+        assertEquals(1, viewModel.state.exercises.size)
     }
 
     // endregion

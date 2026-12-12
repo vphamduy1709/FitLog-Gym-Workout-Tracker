@@ -16,8 +16,9 @@ import com.example.fitlog.data.repository.WorkoutRepository
 private const val USER_PREFERENCES_NAME = "fitlog_preferences"
 
 /**
- * DB-01: Room is ready but stays off until LOG-02 / INT-01, so Home (HOME-01)
+ * DB-01: Room is ready but stays off until INT-01, so Home (HOME-01)
  * keeps the sample data from [FakeWorkoutRepository] during parallel development.
+ * Logger (LOG-02) and History (HIS-01) only depend on [WorkoutRepository], so they work with either.
  * Flip to `true` to use [OfflineWorkoutRepository] (e.g. to check the tables in Database Inspector).
  */
 private const val USE_ROOM_WORKOUT_REPOSITORY = false

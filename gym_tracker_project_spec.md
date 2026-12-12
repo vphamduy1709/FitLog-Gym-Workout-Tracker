@@ -25,7 +25,7 @@ Bảng dưới đây đảm bảo mọi phần kiến thức trong [Lectures](fi
 | **[Lesson 5](file:///Users/phamduyvu/Downloads/Semester%202026.1/Mobile%20Programing/Lectures/Lesson%205_Building%20app%20UI.pdf)** | Compose controls (`TextField`, `Checkbox`, `Button`, `FilterChip`), `KeyboardOptions`, **State Hoisting**, **AAA Automated Tests** | Ô nhập `Kg` & `Reps` (bàn phím số), `Checkbox` hoàn thành hiệp; tách Stateless/Stateful composable; viết Unit Test tính Volume/1RM & Compose UI Test màn ghi hiệp tập. |
 | **[Lesson 6](file:///Users/phamduyvu/Downloads/Semester%202026.1/Mobile%20Programing/Lectures/Lesson%206_Display%20lists%20and%20Material%20Design_Part%201.pdf)** | `LazyColumn`, `LazyVerticalGrid`, Reusable `Card`, **Adaptive Icon** (`mipmap`), **Vector Drawable** | Danh sách lịch sử buổi tập (`LazyColumn`), lưới nhóm cơ/bài tập (`LazyVerticalGrid`), thiết kế App Icon riêng 2 lớp foreground/background. |
 | **[Lesson 7](file:///Users/phamduyvu/Downloads/Semester%202026.1/Mobile%20Programing/Lectures/Lesson%207_Navigation%20and%20app%20architecture.pdf)** | Lifecycle, `ViewModel` + `StateFlow` + `UiState`, **Navigation Compose**, **Implicit Intent**, **Adaptive UI (`WindowSizeClass`)** | Giữ trạng thái buổi tập khi xoay màn hình; chuyển màn qua `NavHost`; dùng `Intent` chia sẻ kết quả tập & mở YouTube xem hướng dẫn; đổi `NavigationBar` ↔ `NavigationRail` theo độ rộng màn hình. |
-| **[Lesson 8](file:///Users/phamduyvu/Downloads/Semester%202026.1/Mobile%20Programing/Lectures/Lesson%208_Connect%20to%20the%20internet.pdf)** | **Coroutines** (`LaunchedEffect`, `viewModelScope`), **Retrofit + Moshi**, **Repository + Manual DI (`AppContainer`)**, **Coil (`AsyncImage`)** | Tải danh mục bài tập từ Public API (`free-exercise-db` JSON trên GitHub Raw), hiển thị ảnh bài tập bằng `AsyncImage`, đồng hồ đếm ngược nghỉ giữa hiệp bằng Coroutine. |
+| **[Lesson 8](file:///Users/phamduyvu/Downloads/Semester%202026.1/Mobile%20Programing/Lectures/Lesson%208_Connect%20to%20the%20internet.pdf)** | **Coroutines** (`viewModelScope`, `LaunchedEffect`), **Retrofit + Moshi**, **Repository + Manual DI (`AppContainer`)**, **Coil (`AsyncImage`)** | Tải danh mục bài tập từ Public API (`free-exercise-db` JSON trên GitHub Raw), hiển thị ảnh bài tập bằng `AsyncImage`, đồng hồ đếm giờ tập & đếm ngược nghỉ giữa hiệp bằng Coroutine trong `viewModelScope` (`delay(1000L)`), `LaunchedEffect` điều hướng một lần sang Lịch sử sau khi lưu buổi tập. |
 | **[Lesson 9](file:///Users/phamduyvu/Downloads/Semester%202026.1/Mobile%20Programing/Lectures/Lesson%209_Data%20persistence.pdf)** | **Kotlin Flow** (`combine`, `stateIn` + `WhileSubscribed`), **Room Database** (`@Entity`, `@Dao`, Singleton `@Volatile`, Database Inspector), **Preferences DataStore** | Lưu `WorkoutSession` & `WorkoutSet` bằng Room; đồng bộ realtime Home/History qua `Flow` -> `stateIn`; kết hợp Search + Filter bằng `combine`; dùng **DataStore** lưu `defaultRestSeconds` (60s/90s/120s) và chế độ xem List/Grid ở Catalog. |
 
 ---
@@ -44,7 +44,8 @@ flowchart LR
     Home -->|"Bắt đầu tập / Chọn lịch mẫu"| Logger
     Catalog -->|"Xem chi tiết"| ExDetail["5. Chi tiết bài tập"]
     ExDetail -->|"Implicit Intent"| YT["Mở YouTube hướng dẫn"]
-    Logger -->|"Chọn thêm bài"| Catalog
+    Logger -.->|"Chọn thêm bài (BottomSheet, dữ liệu từ ExerciseRepository)"| Catalog
+    Logger -->|"Hoàn thành buổi tập"| History
     History -->|"Xem lại buổi cũ"| SessionDetail["6. Chi tiết buổi tập"]
     SessionDetail -->|"Implicit Intent"| Share["Chia sẻ thành tích"]
 ```
@@ -64,13 +65,13 @@ flowchart LR
 
 ### 3.3. Ghi chép buổi tập (`Active Workout Logger` — Tính năng trọng tâm)
 - Đồng hồ đếm thời gian buổi tập (Elapsed Time).
-- Nút **"Thêm bài tập"** (mở danh sách chọn từ Thư viện bài tập).
+- Nút **"Thêm bài tập"** mở `ModalBottomSheet` chọn bài (cùng nguồn `ExerciseRepository` với Thư viện bài tập) ngay trong màn hình, để không mất buổi tập và đồng hồ đang chạy.
 - Với mỗi bài tập trong buổi:
   - Hiển thị danh sách các hiệp (**Set 1, Set 2, Set 3...**).
   - Mỗi dòng hiệp có: ô nhập **`Kg`** (`KeyboardType.Decimal`), ô nhập **`Reps`** (`KeyboardType.Number`), nút **`Checkbox`** đánh dấu đã tập xong hiệp đó, và nút xóa hiệp.
   - Nút **"+ Thêm hiệp"** (tự động điền sẵn số kg/reps của hiệp liền trước để tiện thao tác).
-- **Đồng hồ nghỉ giữa hiệp (Rest Timer):** Khi người dùng tick hoàn thành 1 hiệp, thanh đếm ngược (ví dụ `60s` / `90s`, dùng `LaunchedEffect` + `delay(1000L)`) tự động chạy ở góc màn hình, kèm nút `+15s` hoặc `Bỏ qua`.
-- Nút **"Hoàn thành buổi tập"**: Kiểm tra hợp lệ (có ít nhất 1 hiệp đã tick hoàn thành), lưu vào cơ sở dữ liệu local thông qua `WorkoutRepository` và chuyển sang màn Lịch sử.
+- **Đồng hồ nghỉ giữa hiệp (Rest Timer):** Khi người dùng tick hoàn thành 1 hiệp (chuyển từ chưa xong → xong), thanh đếm ngược tự động chạy ở cuối màn hình, kèm nút `+15s` hoặc `Bỏ qua`; tick hiệp tiếp theo sẽ đếm lại từ đầu, bỏ tick không dừng đồng hồ. Thời gian nghỉ mặc định chọn bằng hàng `FilterChip` **60s / 90s / 120s** ngay trên màn hình và được lưu bằng **DataStore** (`defaultRestSeconds`). Bộ đếm chạy bằng Coroutine trong `viewModelScope` (`delay(1000L)`, tính theo mốc thời gian kết thúc) để không bị reset khi xoay màn hình.
+- Nút **"Hoàn thành buổi tập"**: Kiểm tra hợp lệ (có ít nhất 1 hiệp đã tick hoàn thành và có số reps > 0; ô Kg trống được tính 0 kg cho bài bodyweight), chỉ lưu các hiệp đã hoàn thành, tính tổng Volume bằng hàm mở rộng `calculateSessionVolume()`, lưu vào cơ sở dữ liệu local thông qua `WorkoutRepository` (tiêu đề mặc định `Buổi tập dd/MM/yyyy`; buổi tập từ Preset dùng tên Preset — làm ở `INT-01`), sau đó làm trống màn ghi chép và chuyển sang màn Lịch sử.
 
 ### 3.4. Lịch sử tập luyện (`Workout History`)
 - Danh sách các buổi tập đã lưu sắp xếp từ mới đến cũ (`LazyColumn`).

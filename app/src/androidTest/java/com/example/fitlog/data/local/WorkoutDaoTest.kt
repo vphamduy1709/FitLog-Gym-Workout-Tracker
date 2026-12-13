@@ -88,6 +88,27 @@ class WorkoutDaoTest {
     }
 
     @Test
+    fun getAllSessionsWithSets_returnsNewestFirstWithTheirOwnSets() = runTest {
+        // Arrange
+        dao.insertSessionWithSets(
+            sessionEntity("Old", 1_000L),
+            listOf(setEntity("squat", 1))
+        )
+        dao.insertSessionWithSets(
+            sessionEntity("New", 2_000L),
+            listOf(setEntity("bench_press", 1), setEntity("row", 1))
+        )
+
+        // Act
+        val result = dao.getAllSessionsWithSets().first()
+
+        // Assert
+        assertEquals(listOf("New", "Old"), result.map { it.session.title })
+        assertEquals(listOf("bench_press", "row"), result[0].sets.map { it.exerciseId }.sorted())
+        assertEquals(listOf("squat"), result[1].sets.map { it.exerciseId })
+    }
+
+    @Test
     fun deleteSessionById_cascadesDeleteToItsSets() = runTest {
         // Arrange
         val deletedId = dao.insertSessionWithSets(

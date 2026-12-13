@@ -17,14 +17,19 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import com.example.fitlog.ui.catalog.CatalogScreen
 import com.example.fitlog.ui.history.HistoryScreen
+import com.example.fitlog.ui.history.SessionDetailScreen
+import com.example.fitlog.ui.history.SessionDetailViewModel
 import com.example.fitlog.ui.home.HomeScreen
 import com.example.fitlog.ui.logger.ActiveWorkoutScreen
+import com.example.fitlog.ui.navigation.FitLogRoutes
 import com.example.fitlog.ui.navigation.TopLevelDestination
 
 @Composable
@@ -124,7 +129,19 @@ fun FitLogApp(
                     )
                 }
                 composable(TopLevelDestination.HISTORY.route) {
-                    HistoryScreen()
+                    HistoryScreen(
+                        onSessionClick = { sessionId ->
+                            navController.navigate(FitLogRoutes.sessionDetail(sessionId))
+                        }
+                    )
+                }
+                composable(
+                    route = FitLogRoutes.SESSION_DETAIL,
+                    arguments = listOf(
+                        navArgument(SessionDetailViewModel.SESSION_ID_ARG) { type = NavType.LongType }
+                    )
+                ) {
+                    SessionDetailScreen(onBack = { navController.popBackStack() })
                 }
             }
         }

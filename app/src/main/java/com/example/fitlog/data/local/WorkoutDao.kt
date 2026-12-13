@@ -43,6 +43,10 @@ abstract class WorkoutDao {
     abstract fun getAllSessions(): Flow<List<WorkoutSessionEntity>>
 
     @Transaction
+    @Query("SELECT * FROM workout_sessions ORDER BY startTimeMillis DESC")
+    abstract fun getAllSessionsWithSets(): Flow<List<SessionWithSetsEntity>>
+
+    @Transaction
     @Query("SELECT * FROM workout_sessions WHERE sessionId = :sessionId")
     abstract fun getSessionWithSets(sessionId: Long): Flow<SessionWithSetsEntity?>
 

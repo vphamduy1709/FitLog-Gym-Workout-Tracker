@@ -21,6 +21,9 @@ class RecordingWorkoutRepository : WorkoutRepository {
     override fun getAllSessionsStream(): Flow<List<WorkoutSession>> =
         saved.map { list -> list.map { it.session } }
 
+    override fun getAllSessionsWithSetsStream(): Flow<List<WorkoutSessionWithSets>> =
+        saved.map { list -> list.sortedByDescending { it.session.startTimeMillis } }
+
     override fun getSessionWithSetsStream(sessionId: Long): Flow<WorkoutSessionWithSets?> =
         saved.map { list -> list.firstOrNull { it.session.sessionId == sessionId } }
 

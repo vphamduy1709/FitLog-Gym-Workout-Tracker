@@ -20,6 +20,9 @@ class OfflineWorkoutRepository(
     override fun getAllSessionsStream(): Flow<List<WorkoutSession>> =
         workoutDao.getAllSessions().map { entities -> entities.map { it.toDomain() } }
 
+    override fun getAllSessionsWithSetsStream(): Flow<List<WorkoutSessionWithSets>> =
+        workoutDao.getAllSessionsWithSets().map { entities -> entities.map { it.toDomain() } }
+
     override fun getSessionWithSetsStream(sessionId: Long): Flow<WorkoutSessionWithSets?> =
         workoutDao.getSessionWithSets(sessionId).map { it?.toDomain() }
 

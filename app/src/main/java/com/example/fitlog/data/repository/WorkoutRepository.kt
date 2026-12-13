@@ -10,6 +10,9 @@ import kotlinx.coroutines.flow.update
 
 interface WorkoutRepository {
     fun getAllSessionsStream(): Flow<List<WorkoutSession>>
+
+    /** Every session with its sets, newest first (History cards & Home stats need the sets too). */
+    fun getAllSessionsWithSetsStream(): Flow<List<WorkoutSessionWithSets>>
     fun getSessionWithSetsStream(sessionId: Long): Flow<WorkoutSessionWithSets?>
     suspend fun saveWorkoutSession(session: WorkoutSession, sets: List<WorkoutSet>): Long
     suspend fun deleteSession(sessionId: Long)
@@ -44,6 +47,9 @@ class FakeWorkoutRepository : WorkoutRepository {
 
     override fun getAllSessionsStream(): Flow<List<WorkoutSession>> =
         sessionsFlow.map { list -> list.map { it.session }.sortedByDescending { it.startTimeMillis } }
+
+    override fun getAllSessionsWithSetsStream(): Flow<List<WorkoutSessionWithSets>> =
+        sessionsFlow.map { list -> list.sortedByDescending { it.session.startTimeMillis } }
 
     override fun getSessionWithSetsStream(sessionId: Long): Flow<WorkoutSessionWithSets?> =
         sessionsFlow.map { list -> list.firstOrNull { it.session.sessionId == sessionId } }

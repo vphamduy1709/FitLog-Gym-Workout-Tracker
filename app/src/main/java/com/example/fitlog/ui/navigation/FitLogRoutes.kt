@@ -6,6 +6,8 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.ui.graphics.vector.ImageVector
+import java.net.URLEncoder
+import java.nio.charset.StandardCharsets
 
 enum class TopLevelDestination(
     val route: String,
@@ -22,6 +24,11 @@ object FitLogRoutes {
     const val EXERCISE_DETAIL = "exercise_detail/{exerciseId}"
     const val SESSION_DETAIL = "session_detail/{sessionId}"
 
-    fun exerciseDetail(exerciseId: String): String = "exercise_detail/$exerciseId"
+    fun exerciseDetail(exerciseId: String): String {
+        val encodedId = URLEncoder
+            .encode(exerciseId, StandardCharsets.UTF_8.name())
+            .replace("+", "%20")
+        return "exercise_detail/$encodedId"
+    }
     fun sessionDetail(sessionId: Long): String = "session_detail/$sessionId"
 }

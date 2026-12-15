@@ -24,6 +24,8 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.fitlog.ui.catalog.CatalogScreen
+import com.example.fitlog.ui.catalog.ExerciseDetailScreen
+import com.example.fitlog.ui.catalog.ExerciseDetailViewModel
 import com.example.fitlog.ui.history.HistoryScreen
 import com.example.fitlog.ui.history.SessionDetailScreen
 import com.example.fitlog.ui.history.SessionDetailViewModel
@@ -115,11 +117,29 @@ fun FitLogApp(
                     HomeScreen(
                         onStartEmptyWorkout = {
                             navigateToTopLevel(TopLevelDestination.LOGGER)
+                        },
+                        onStartPresetRoutine = {
+                            // Ở INT-01 sẽ truyền thêm thông tin PresetRoutine sang Logger để nạp sẵn bài tập & tiêu đề.
+                            navigateToTopLevel(TopLevelDestination.LOGGER)
                         }
                     )
                 }
                 composable(TopLevelDestination.CATALOG.route) {
-                    CatalogScreen()
+                    CatalogScreen(
+                        onExerciseClick = { exercise ->
+                            navController.navigate(FitLogRoutes.exerciseDetail(exercise.id))
+                        }
+                    )
+                }
+                composable(
+                    route = FitLogRoutes.EXERCISE_DETAIL,
+                    arguments = listOf(
+                        navArgument(ExerciseDetailViewModel.EXERCISE_ID_ARG) {
+                            type = NavType.StringType
+                        }
+                    )
+                ) {
+                    ExerciseDetailScreen(onBack = { navController.popBackStack() })
                 }
                 composable(TopLevelDestination.LOGGER.route) {
                     ActiveWorkoutScreen(

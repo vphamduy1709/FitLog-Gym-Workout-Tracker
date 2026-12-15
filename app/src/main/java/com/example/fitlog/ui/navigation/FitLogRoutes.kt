@@ -25,6 +25,9 @@ object FitLogRoutes {
     const val SESSION_DETAIL = "session_detail/{sessionId}"
 
     fun exerciseDetail(exerciseId: String): String {
+        // Dùng URLEncoder (Java chuẩn) thay cho Uri.encode() để mã hóa ID có dấu '/' hoặc khoảng trắng
+        // (VD: "90/90_Hamstring") mà vẫn chạy được trong JVM unit test không cần Android framework.
+        // Đổi '+' sang '%20' vì đường dẫn (path) của Navigation Compose giải mã '%20' thành khoảng trắng.
         val encodedId = URLEncoder
             .encode(exerciseId, StandardCharsets.UTF_8.name())
             .replace("+", "%20")

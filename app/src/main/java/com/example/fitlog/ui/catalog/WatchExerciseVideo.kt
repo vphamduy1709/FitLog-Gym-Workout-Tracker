@@ -16,12 +16,15 @@ private const val DEFAULT_TUTORIAL_SUFFIX = "exercise tutorial"
  * Pure JVM function so query encoding can be unit-tested without Android framework stubs.
  */
 fun buildYouTubeSearchUrl(exerciseName: String): String {
+    // Gộp nhiều khoảng trắng liên tiếp (nếu có) thành 1 dấu cách trước khi tạo từ khóa tìm kiếm.
     val normalizedName = exerciseName.trim().replace(Regex("\\s+"), " ")
     val query = if (normalizedName.isEmpty()) {
         DEFAULT_TUTORIAL_SUFFIX
     } else {
         "$normalizedName $DEFAULT_TUTORIAL_SUFFIX"
     }
+    // Dùng URLEncoder (Java chuẩn) để mã hóa ký tự đặc biệt ('&', '/', dấu cách) cho tham số query URL
+    // và có thể viết JVM unit test trực tiếp mà không cần Android framework.
     val encodedQuery = URLEncoder.encode(query, StandardCharsets.UTF_8.name())
     return YOUTUBE_SEARCH_BASE_URL + encodedQuery
 }

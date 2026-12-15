@@ -74,11 +74,16 @@ class ExerciseDetailViewModel(
                     ExerciseDetailUiState.NotFound
                 }
             } catch (e: CancellationException) {
+                // Giữ nguyên cơ chế hủy coroutine khi người dùng bấm Thử lại hoặc thoát màn hình.
                 throw e
             } catch (e: IOException) {
-                _uiState.value = ExerciseDetailUiState.Error(
-                    e.message?.takeIf { it.isNotBlank() } ?: DEFAULT_ERROR_MESSAGE
-                )
+                val rawMessage = e.message
+                val errorMessage = if (rawMessage.isNullOrBlank()) {
+                    DEFAULT_ERROR_MESSAGE
+                } else {
+                    rawMessage
+                }
+                _uiState.value = ExerciseDetailUiState.Error(errorMessage)
             } catch (e: Exception) {
                 _uiState.value = ExerciseDetailUiState.Error(DEFAULT_ERROR_MESSAGE)
             }

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -35,6 +36,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -179,6 +181,7 @@ fun ActiveWorkoutContent(
                     items(items = uiState.exercises, key = { it.exerciseId }) { exercise ->
                         ExerciseCard(
                             exercise = exercise,
+                            personalRecord = uiState.personalRecords[exercise.exerciseId],
                             onAddSet = { onAddSet(exercise.exerciseId) },
                             onRemoveSet = { setId -> onRemoveSet(exercise.exerciseId, setId) },
                             onWeightChange = { setId, input ->
@@ -197,6 +200,7 @@ fun ActiveWorkoutContent(
                             onClick = onAddExerciseClick,
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .heightIn(min = 48.dp)
                                 .testTag(LoggerTestTags.ADD_EXERCISE_BUTTON)
                         ) {
                             Icon(imageVector = Icons.Filled.Add, contentDescription = null)
@@ -252,6 +256,7 @@ private fun WorkoutHeader(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier
                 .weight(1f)
+                .semantics { heading() }
                 .testTag(LoggerTestTags.WORKOUT_TITLE)
         )
         Text(
@@ -306,6 +311,7 @@ private fun WorkoutBottomBar(
             enabled = !uiState.isSaving,
             modifier = Modifier
                 .fillMaxWidth()
+                .heightIn(min = 48.dp)
                 .testTag(LoggerTestTags.FINISH_WORKOUT_BUTTON)
         ) {
             if (uiState.isSaving) {
@@ -361,13 +367,17 @@ private fun PresetErrorState(
             color = MaterialTheme.colorScheme.error,
             modifier = Modifier.padding(bottom = 16.dp)
         )
-        Button(onClick = onRetry) {
+        Button(
+            onClick = onRetry,
+            modifier = Modifier.heightIn(min = 48.dp)
+        ) {
             Text(text = "Thử lại")
         }
         OutlinedButton(
             onClick = onAddExerciseClick,
             modifier = Modifier
                 .padding(top = 8.dp)
+                .heightIn(min = 48.dp)
                 .testTag(LoggerTestTags.ADD_EXERCISE_BUTTON)
         ) {
             Icon(imageVector = Icons.Filled.Add, contentDescription = null)
@@ -405,7 +415,9 @@ private fun EmptyWorkout(onAddExerciseClick: () -> Unit) {
         )
         Button(
             onClick = onAddExerciseClick,
-            modifier = Modifier.testTag(LoggerTestTags.ADD_EXERCISE_BUTTON)
+            modifier = Modifier
+                .heightIn(min = 48.dp)
+                .testTag(LoggerTestTags.ADD_EXERCISE_BUTTON)
         ) {
             Icon(imageVector = Icons.Filled.Add, contentDescription = null)
             Text(text = "Thêm bài tập", modifier = Modifier.padding(start = 8.dp))

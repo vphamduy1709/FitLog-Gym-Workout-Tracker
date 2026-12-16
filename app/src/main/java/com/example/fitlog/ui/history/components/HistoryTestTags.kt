@@ -11,4 +11,5 @@ object HistoryTestTags {
     const val DELETE_CONFIRM_BUTTON = "session_detail_delete_confirm_button"
 
     fun sessionCard(sessionId: Long): String = "history_session_card_$sessionId"
+    fun prBadge(exerciseId: String): String = "session_detail_pr_badge_$exerciseId"
 }

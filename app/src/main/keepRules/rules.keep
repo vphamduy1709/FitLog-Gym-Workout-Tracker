@@ -13,3 +13,4 @@
 
 # Preserve Moshi reflection-based DTOs in release builds
 -keep class com.example.fitlog.data.network.ExerciseDto { *; }
+-keep class com.example.fitlog.data.model.CustomRoutine { *; }

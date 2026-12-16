@@ -3,17 +3,23 @@ package com.example.fitlog.ui.catalog
 import androidx.lifecycle.SavedStateHandle
 import com.example.fitlog.data.model.Exercise
 import com.example.fitlog.data.model.MuscleGroup
+import com.example.fitlog.data.model.WorkoutSession
+import com.example.fitlog.data.model.WorkoutSet
 import com.example.fitlog.data.repository.ExerciseRepository
 import com.example.fitlog.testutil.MainDispatcherRule
+import com.example.fitlog.testutil.RecordingWorkoutRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Rule
 import org.junit.Test
 import java.io.IOException
+import androidx.lifecycle.viewModelScope
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ExerciseDetailViewModelTest {
@@ -129,4 +135,38 @@ class ExerciseDetailViewModelTest {
         assertEquals(ExerciseDetailUiState.Success(benchPress), viewModel.uiState.value)
         assertEquals(2, repo.lookupCount)
     }
+
+    @Test
+    fun init_withWorkoutRepository_emitsPersonalRecordForExercise() =
+        runTest(mainDispatcherRule.testDispatcher) {
+            // Arrange
+            val exerciseRepo = FakeDetailExerciseRepository { benchPress }
+            val workoutRepo = RecordingWorkoutRepository()
+            workoutRepo.saveWorkoutSession(
+                session = WorkoutSession(
+                    title = "Push Day",
+                    startTimeMillis = 1_000L,
+                    durationSeconds = 1_800L,
+                    totalVolumeKg = 640.0
+                ),
+                sets = listOf(
+                    WorkoutSet(0L, 0L, "bench_press", "Barbell Bench Press", 1, 80.0, 8, true)
+                )
+            )
+            val viewModel = ExerciseDetailViewModel(
+                savedStateHandle = savedStateFor("bench_press"),
+                exerciseRepository = exerciseRepo,
+                workoutRepository = workoutRepo
+            )
+
+            // Act
+            runCurrent()
+
+            // Assert
+            val state = viewModel.uiState.value as ExerciseDetailUiState.Success
+            assertNotNull(state.personalRecord)
+            assertEquals(80.0, state.personalRecord!!.maxWeightKg, 0.001)
+            assertEquals(8, state.personalRecord!!.repsAtMaxWeight)
+            viewModel.viewModelScope.cancel()
+        }
 }

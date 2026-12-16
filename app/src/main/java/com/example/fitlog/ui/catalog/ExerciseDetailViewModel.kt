@@ -10,7 +10,10 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.fitlog.FitLogApplication
 import com.example.fitlog.data.model.Exercise
+import com.example.fitlog.data.model.PersonalRecord
+import com.example.fitlog.data.model.calculatePersonalRecords
 import com.example.fitlog.data.repository.ExerciseRepository
+import com.example.fitlog.data.repository.WorkoutRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -20,23 +23,27 @@ import kotlinx.coroutines.launch
 import java.io.IOException
 
 /**
- * Immutable UI state for the Exercise Detail screen (CAT-03).
+ * Immutable UI state for the Exercise Detail screen (CAT-03 & OPT-01).
  */
 sealed interface ExerciseDetailUiState {
     data object Loading : ExerciseDetailUiState
-    data class Success(val exercise: Exercise) : ExerciseDetailUiState
+    data class Success(
+        val exercise: Exercise,
+        val personalRecord: PersonalRecord? = null
+    ) : ExerciseDetailUiState
     data object NotFound : ExerciseDetailUiState
     data class Error(val message: String) : ExerciseDetailUiState
 }
 
 /**
- * ViewModel for CAT-03: reads `exerciseId` from Navigation Compose [SavedStateHandle]
- * (Lesson 7) and loads the full [Exercise] details from [ExerciseRepository] inside
- * [viewModelScope] (Lesson 8).
+ * ViewModel for CAT-03 & OPT-01: reads `exerciseId` from Navigation Compose [SavedStateHandle]
+ * (Lesson 7), loads the full [Exercise] details from [ExerciseRepository], and observes the user's
+ * Personal Record from [WorkoutRepository].
  */
 class ExerciseDetailViewModel(
     savedStateHandle: SavedStateHandle,
-    private val exerciseRepository: ExerciseRepository
+    private val exerciseRepository: ExerciseRepository,
+    private val workoutRepository: WorkoutRepository? = null
 ) : ViewModel() {
 
     private val exerciseId: String = savedStateHandle
@@ -68,10 +75,18 @@ class ExerciseDetailViewModel(
             _uiState.value = ExerciseDetailUiState.Loading
             try {
                 val exercise = exerciseRepository.getExerciseById(exerciseId)
-                _uiState.value = if (exercise != null) {
-                    ExerciseDetailUiState.Success(exercise)
+                if (exercise == null) {
+                    _uiState.value = ExerciseDetailUiState.NotFound
+                } else if (workoutRepository == null) {
+                    _uiState.value = ExerciseDetailUiState.Success(exercise = exercise)
                 } else {
-                    ExerciseDetailUiState.NotFound
+                    workoutRepository.getAllSessionsWithSetsStream().collect { sessions ->
+                        val pr = sessions.calculatePersonalRecords()[exercise.id]
+                        _uiState.value = ExerciseDetailUiState.Success(
+                            exercise = exercise,
+                            personalRecord = pr
+                        )
+                    }
                 }
             } catch (e: CancellationException) {
                 // Giữ nguyên cơ chế hủy coroutine khi người dùng bấm Thử lại hoặc thoát màn hình.
@@ -98,9 +113,11 @@ class ExerciseDetailViewModel(
         val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 val application = this[APPLICATION_KEY] as FitLogApplication
+                val container = application.container
                 ExerciseDetailViewModel(
                     savedStateHandle = createSavedStateHandle(),
-                    exerciseRepository = application.container.exerciseRepository
+                    exerciseRepository = container.exerciseRepository,
+                    workoutRepository = container.workoutRepository
                 )
             }
         }

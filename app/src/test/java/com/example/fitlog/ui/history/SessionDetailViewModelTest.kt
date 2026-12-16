@@ -78,6 +78,7 @@ class SessionDetailViewModelTest {
         assertEquals("Push Day", detail.title)
         assertEquals(listOf("bench_press", "push_up"), detail.exercises.map { it.exerciseId })
         assertEquals(listOf(1, 2), detail.exercises[0].sets.map { it.setNumber })
+        assertEquals(62.5, detail.personalRecords["bench_press"]?.maxWeightKg ?: 0.0, 0.001)
         assertTrue(detail.shareText.startsWith("FitLog - Push Day"))
     }
 

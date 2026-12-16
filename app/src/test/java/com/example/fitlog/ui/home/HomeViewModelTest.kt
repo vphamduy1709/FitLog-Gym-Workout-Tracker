@@ -1,8 +1,13 @@
 package com.example.fitlog.ui.home
 
+import com.example.fitlog.data.model.Exercise
+import com.example.fitlog.data.model.MuscleGroup
+import com.example.fitlog.data.model.ThemeMode
 import com.example.fitlog.data.model.WorkoutSession
 import com.example.fitlog.data.model.WorkoutSessionWithSets
 import com.example.fitlog.data.model.WorkoutSet
+import com.example.fitlog.data.repository.ExerciseRepository
+import com.example.fitlog.testutil.FakeUserPreferencesRepository
 import com.example.fitlog.testutil.MainDispatcherRule
 import com.example.fitlog.testutil.RecordingWorkoutRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -10,8 +15,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import java.io.IOException
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class HomeViewModelTest {
@@ -138,5 +147,140 @@ class HomeViewModelTest {
         }
         assertEquals(null, findPresetRoutineById(null))
         assertEquals(null, findPresetRoutineById("unknown_preset"))
+    }
+
+    @Test
+    fun themeAndDynamicColor_updatesPersistToPreferencesAndReflectInUiState() = runTest {
+        // Arrange
+        val prefs = FakeUserPreferencesRepository()
+        val viewModel = HomeViewModel(
+            workoutRepository = RecordingWorkoutRepository(),
+            userPreferencesRepository = prefs,
+            currentTimeProvider = { nowMillis }
+        )
+        backgroundScope.launch { viewModel.uiState.collect {} }
+        runCurrent()
+
+        // Act: bật Dark Mode bằng nút toggle nhanh và tắt Dynamic Color
+        viewModel.toggleDarkTheme(currentlyDark = false)
+        viewModel.setDynamicColor(enabled = false)
+        runCurrent()
+
+        // Assert
+        assertEquals(ThemeMode.DARK, viewModel.uiState.value.themeMode)
+        assertFalse(viewModel.uiState.value.dynamicColor)
+
+        // Act: bấm toggle lần nữa chuyển về Light Mode
+        viewModel.toggleDarkTheme(currentlyDark = true)
+        runCurrent()
+
+        // Assert
+        assertEquals(ThemeMode.LIGHT, viewModel.uiState.value.themeMode)
+    }
+
+    @Test
+    fun customRoutine_createValidateSaveAndDelete_persistsAndUpdatesHomeUiState() = runTest {
+        // Arrange
+        val sampleExercises = listOf(
+            Exercise("bench_press", "Barbell Bench Press", MuscleGroup.CHEST, "Barbell"),
+            Exercise("plank", "Forearm Plank", MuscleGroup.CORE, "Bodyweight")
+        )
+        val exerciseRepo = object : ExerciseRepository {
+            override suspend fun getExercises(): List<Exercise> = sampleExercises
+            override suspend fun getExerciseById(id: String): Exercise? =
+                sampleExercises.firstOrNull { it.id == id }
+        }
+        val prefs = FakeUserPreferencesRepository()
+        val viewModel = HomeViewModel(
+            workoutRepository = RecordingWorkoutRepository(),
+            userPreferencesRepository = prefs,
+            exerciseRepository = exerciseRepo,
+            currentTimeProvider = { nowMillis }
+        )
+        backgroundScope.launch { viewModel.uiState.collect {} }
+        runCurrent()
+
+        // Act 1: Mở BottomSheet tạo Routine và thử lưu khi chưa nhập tên
+        viewModel.openCreateRoutineSheet()
+        runCurrent()
+        viewModel.saveCustomRoutine()
+        runCurrent()
+
+        // Assert 1: Báo lỗi thiếu tên Routine
+        assertTrue(viewModel.uiState.value.routineCreator.isOpen)
+        assertEquals(2, viewModel.uiState.value.routineCreator.filteredExercises.size)
+        assertEquals(ROUTINE_EMPTY_TITLE_ERROR, viewModel.uiState.value.routineCreator.validationError)
+
+        // Act 2: Nhập tên nhưng chưa chọn bài tập
+        viewModel.updateRoutineTitle("  Ngực & Bụng yêu thích  ")
+        viewModel.saveCustomRoutine()
+        runCurrent()
+
+        // Assert 2: Báo lỗi chưa chọn bài tập
+        assertEquals(ROUTINE_NO_EXERCISE_ERROR, viewModel.uiState.value.routineCreator.validationError)
+
+        // Act 3: Chọn 2 bài tập và lưu Routine (để trống mô tả để tự sinh theo nhóm cơ)
+        viewModel.toggleRoutineExercise(sampleExercises[0])
+        viewModel.toggleRoutineExercise(sampleExercises[1])
+        viewModel.saveCustomRoutine()
+        runCurrent()
+
+        // Assert 3: Sheet đóng lại, Routine mới xuất hiện trên Trang chủ và tìm được qua findPresetRoutineById
+        assertFalse(viewModel.uiState.value.routineCreator.isOpen)
+        assertEquals(1, viewModel.uiState.value.customRoutines.size)
+        val savedRoutine = viewModel.uiState.value.customRoutines.single()
+        assertEquals("Ngực & Bụng yêu thích", savedRoutine.title)
+        assertEquals("Ngực - Bụng", savedRoutine.subtitle)
+        assertEquals(listOf("bench_press", "plank"), savedRoutine.exerciseIds)
+        assertTrue(savedRoutine.isCustom)
+        assertEquals(
+            savedRoutine,
+            findPresetRoutineById(savedRoutine.id, viewModel.uiState.value.customRoutines)
+        )
+
+        // Act 4: Xóa Routine cá nhân vừa tạo
+        viewModel.deleteCustomRoutine(savedRoutine.id)
+        runCurrent()
+
+        // Assert 4: Danh sách Routine cá nhân rỗng, 4 Preset mặc định vẫn giữ nguyên
+        assertTrue(viewModel.uiState.value.customRoutines.isEmpty())
+        assertEquals(4, viewModel.uiState.value.presetRoutines.size)
+    }
+
+    @Test
+    fun openCreateRoutineSheet_networkError_showsErrorAndRetryLoadsExercises() = runTest {
+        // Arrange
+        var shouldFail = true
+        val sample = listOf(Exercise("squat", "Barbell Squat", MuscleGroup.LEGS, "Barbell"))
+        val exerciseRepo = object : ExerciseRepository {
+            override suspend fun getExercises(): List<Exercise> {
+                if (shouldFail) throw IOException("Mất mạng")
+                return sample
+            }
+            override suspend fun getExerciseById(id: String): Exercise? = null
+        }
+        val viewModel = HomeViewModel(
+            workoutRepository = RecordingWorkoutRepository(),
+            userPreferencesRepository = FakeUserPreferencesRepository(),
+            exerciseRepository = exerciseRepo,
+            currentTimeProvider = { nowMillis }
+        )
+        backgroundScope.launch { viewModel.uiState.collect {} }
+        runCurrent()
+
+        // Act 1
+        viewModel.openCreateRoutineSheet()
+        runCurrent()
+        val errorAfterOpen = viewModel.uiState.value.routineCreator.loadError
+
+        // Act 2
+        shouldFail = false
+        viewModel.retryLoadRoutineExercises()
+        runCurrent()
+
+        // Assert
+        assertEquals("Mất mạng", errorAfterOpen)
+        assertNull(viewModel.uiState.value.routineCreator.loadError)
+        assertEquals(sample, viewModel.uiState.value.routineCreator.filteredExercises)
     }
 }

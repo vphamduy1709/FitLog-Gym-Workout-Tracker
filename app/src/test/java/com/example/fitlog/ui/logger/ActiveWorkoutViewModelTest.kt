@@ -670,5 +670,22 @@ class ActiveWorkoutViewModelTest {
         collector.cancel()
     }
 
+    @Test
+    fun finishWorkout_updatesPersonalRecordsInActiveWorkoutUiState() = runLoggerTest {
+        // Arrange
+        val viewModel = createViewModel()
+        assertTrue(viewModel.state.personalRecords.isEmpty())
+
+        // Act: nâng Bench Press 85 kg x 5 reps và hoàn thành buổi tập
+        viewModel.logBenchSet("85", "5", completed = true)
+        viewModel.finishWorkout()
+        runCurrent()
+
+        // Assert: kỷ lục cá nhân (OPT-01) được cập nhật tự động từ WorkoutRepository
+        val benchRecord = viewModel.state.personalRecords["bench_press"]
+        assertEquals(85.0, benchRecord?.maxWeightKg ?: 0.0, 0.001)
+        assertEquals(5, benchRecord?.repsAtMaxWeight)
+    }
+
     // endregion
 }

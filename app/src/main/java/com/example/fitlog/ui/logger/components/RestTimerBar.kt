@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Timer
@@ -63,6 +64,7 @@ fun RestTimerBar(
                 TextButton(
                     onClick = onAddTime,
                     modifier = Modifier
+                        .heightIn(min = 48.dp)
                         .testTag(LoggerTestTags.REST_ADD_TIME_BUTTON)
                         .semantics { contentDescription = "Thêm 15 giây nghỉ" }
                 ) {
@@ -70,7 +72,9 @@ fun RestTimerBar(
                 }
                 TextButton(
                     onClick = onSkip,
-                    modifier = Modifier.testTag(LoggerTestTags.REST_SKIP_BUTTON)
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag(LoggerTestTags.REST_SKIP_BUTTON)
                 ) {
                     Text("Bỏ qua")
                 }

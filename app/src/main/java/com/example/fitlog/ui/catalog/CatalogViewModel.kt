@@ -9,21 +9,27 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.fitlog.FitLogApplication
 import com.example.fitlog.data.model.Exercise
 import com.example.fitlog.data.model.MuscleGroup
+import com.example.fitlog.data.model.PersonalRecord
+import com.example.fitlog.data.model.calculatePersonalRecords
 import com.example.fitlog.data.repository.ExerciseRepository
 import com.example.fitlog.data.repository.UserPreferencesRepository
+import com.example.fitlog.data.repository.WorkoutRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.io.IOException
 
 /**
- * Immutable UI state for the Exercise Catalog screen (CAT-02).
+ * Immutable UI state for the Exercise Catalog screen (CAT-02 & OPT-01).
  */
 sealed interface CatalogUiState {
     data object Loading : CatalogUiState
@@ -33,7 +39,8 @@ sealed interface CatalogUiState {
         val totalCount: Int,
         val searchQuery: String = "",
         val selectedMuscleGroup: MuscleGroup? = null,
-        val isGridLayout: Boolean = false
+        val isGridLayout: Boolean = false,
+        val personalRecords: Map<String, PersonalRecord> = emptyMap()
     ) : CatalogUiState {
         val hasActiveFilter: Boolean
             get() = searchQuery.isNotBlank() || selectedMuscleGroup != null
@@ -65,12 +72,13 @@ fun filterExercises(
 }
 
 /**
- * ViewModel for CAT-02: combines exercise data, search query, selected muscle group FilterChip,
- * and DataStore List/Grid layout preference into a single reactive [StateFlow] of [CatalogUiState].
+ * ViewModel for CAT-02 & OPT-01: combines exercise data, search query, selected muscle group
+ * FilterChip, DataStore List/Grid layout preference, and Personal Records into [CatalogUiState].
  */
 class CatalogViewModel(
     private val exerciseRepository: ExerciseRepository,
-    private val userPreferencesRepository: UserPreferencesRepository
+    private val userPreferencesRepository: UserPreferencesRepository,
+    workoutRepository: WorkoutRepository? = null
 ) : ViewModel() {
 
     private sealed interface ExerciseLoadState {
@@ -93,12 +101,18 @@ class CatalogViewModel(
             }
         }
 
+    private val personalRecordsFlow: Flow<Map<String, PersonalRecord>> =
+        workoutRepository?.getAllSessionsWithSetsStream()
+            ?.map { sessions -> sessions.calculatePersonalRecords() }
+            ?: flowOf(emptyMap())
+
     val uiState: StateFlow<CatalogUiState> = combine(
         loadState,
         searchQuery,
         selectedMuscleGroup,
-        isGridLayoutFlow
-    ) { exercisesState, query, muscleGroup, isGridLayout ->
+        isGridLayoutFlow,
+        personalRecordsFlow
+    ) { exercisesState, query, muscleGroup, isGridLayout, personalRecords ->
         when (exercisesState) {
             is ExerciseLoadState.Loading -> CatalogUiState.Loading
             is ExerciseLoadState.Failed -> CatalogUiState.Error(exercisesState.message)
@@ -111,7 +125,8 @@ class CatalogViewModel(
                 totalCount = exercisesState.exercises.size,
                 searchQuery = query,
                 selectedMuscleGroup = muscleGroup,
-                isGridLayout = isGridLayout
+                isGridLayout = isGridLayout,
+                personalRecords = personalRecords
             )
         }
     }.stateIn(
@@ -182,9 +197,11 @@ class CatalogViewModel(
         val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 val application = this[APPLICATION_KEY] as FitLogApplication
+                val container = application.container
                 CatalogViewModel(
-                    exerciseRepository = application.container.exerciseRepository,
-                    userPreferencesRepository = application.container.userPreferencesRepository
+                    exerciseRepository = container.exerciseRepository,
+                    userPreferencesRepository = container.userPreferencesRepository,
+                    workoutRepository = container.workoutRepository
                 )
             }
         }

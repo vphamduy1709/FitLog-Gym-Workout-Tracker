@@ -94,7 +94,7 @@ flowchart LR
 | **`INT-01`** | Tích hợp End-to-End 2 nhánh vào `AppContainer` | Chung | `CAT-01..03`, `HOME-01`, `LOG-02`, `HIS-01` | Thay toàn bộ `Fake` bằng `NetworkExerciseRepository` & `OfflineWorkoutRepository` (bật cờ `USE_ROOM_WORKOUT_REPOSITORY` trong `AppContainer`); bấm *Preset Routine* ở `Home` nạp đúng danh sách bài tập thật và tên Preset (làm tiêu đề buổi tập) vào `Logger`; chọn bài trong `Logger` lấy từ danh sách bài tập API; thống kê ở `Home` nhảy số thật sau khi lưu buổi tập. | `[x]` |
 | **`TEST-01`** | Viết 3 Unit Tests (Mô hình AAA — Lesson 5) | Dev A | `INT-01` | Pass đủ 3 Unit Tests: (1) `calculateSessionVolume`, (2) `estimateOneRepMax`, (3) lọc danh sách bài tập kết hợp từ khóa + `MuscleGroup`. | `[x]` |
 | **`TEST-02`** | Viết 2 Compose UI Tests (Lesson 5) | Dev B | `INT-01` | Pass đủ 2 UI Tests trên màn Logger: (1) bấm *"+ Thêm hiệp"* làm tăng số dòng set hiển thị, (2) tick hoàn thành 1 hiệp làm xuất hiện thanh Rest Timer (dùng sẵn `LoggerTestTags`, ví dụ `REST_TIMER_BAR`). | `[x]` |
-| **`POLISH-01`** | Adaptive Icon, Accessibility, Edge-case & Máy thật | Chung | `INT-01` | Thiết kế Adaptive App Icon 2 lớp (`mipmap`) + Vector Drawable; đảm bảo **Accessibility** (Lesson 4: nút chạm `>= 48dp`, `contentDescription`, quét **Accessibility Scanner**); kiểm tra xoay ngang/dọc không mất buổi tập đang dở, bàn phím không che ô nhập `Kg`/`Reps`, bật/tắt Wi-Fi ở Catalog hoạt động đúng; cài chạy mượt APK trên điện thoại thật. | `[ ]` |
+| **`POLISH-01`** | Adaptive Icon, Accessibility, Edge-case & Máy thật | Chung | `INT-01` | Thiết kế Adaptive App Icon 2 lớp (`mipmap`) + Vector Drawable; đảm bảo **Accessibility** (Lesson 4: nút chạm `>= 48dp`, `contentDescription`, quét **Accessibility Scanner**); kiểm tra xoay ngang/dọc không mất buổi tập đang dở, bàn phím không che ô nhập `Kg`/`Reps`, bật/tắt Wi-Fi ở Catalog hoạt động đúng; cài chạy mượt APK trên điện thoại thật. | `[x]` |
 | **`DOC-01`** | Hoàn thiện README, Báo cáo & Video Demo | Chung | `TEST-01`, `TEST-02`, `POLISH-01` | Cập nhật `README.md` (ảnh chụp màn hình, hướng dẫn build, kiến trúc); chuẩn bị slide bảo vệ bám sát bảng Rubric **Lesson 1–9** (kèm ảnh **Database Inspector** & **Accessibility Scanner**); quay sẵn 1 video demo dự phòng. | `[ ]` |
 
 ---
@@ -103,9 +103,9 @@ flowchart LR
 
 | Mã | Tên công việc | Phụ trách | Điều kiện mở | Mô tả ngắn | Trạng thái |
 | :--- | :--- | :---: | :---: | :--- | :---: |
-| **`OPT-01`** | Kỷ lục cá nhân (Personal Record - PR) | Tự chọn | Xong `TEST-*` | Hiển thị huy hiệu/mức tạ nặng nhất từng nâng của bài tập. | `[ ]` |
-| **`OPT-02`** | Tạo Routine mẫu cá nhân | Tự chọn | Xong `TEST-*` | Lưu danh sách bài tập yêu thích thành Routine mới ở Trang chủ. | `[ ]` |
-| **`OPT-03`** | Chuyển đổi giao diện Sáng / Tối | Tự chọn | Xong `TEST-*` | Nút bật/tắt Dark Mode / Dynamic Color Material 3. | `[ ]` |
+| **`OPT-01`** | Kỷ lục cá nhân (Personal Record - PR) | Tự chọn | Xong `TEST-*` | Hiển thị huy hiệu/mức tạ nặng nhất từng nâng của bài tập. | `[x]` |
+| **`OPT-02`** | Tạo Routine mẫu cá nhân | Tự chọn | Xong `TEST-*` | Lưu danh sách bài tập yêu thích thành Routine mới ở Trang chủ. | `[x]` |
+| **`OPT-03`** | Chuyển đổi giao diện Sáng / Tối | Tự chọn | Xong `TEST-*` | Nút bật/tắt Dark Mode / Dynamic Color Material 3. | `[x]` |
 
 ---
 

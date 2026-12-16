@@ -7,14 +7,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -43,6 +46,8 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.example.fitlog.data.model.Exercise
 import com.example.fitlog.data.model.MuscleGroup
+import com.example.fitlog.data.model.PersonalRecord
+import com.example.fitlog.ui.history.formatKg
 import com.example.fitlog.ui.theme.FitlogTheme
 
 private val CardShape = RoundedCornerShape(16.dp)
@@ -52,14 +57,15 @@ private val BadgeShape = RoundedCornerShape(8.dp)
 
 /**
  * Horizontal list card for an [Exercise] displaying thumbnail via Coil [AsyncImage],
- * name, primary muscle group badge, and equipment badge.
+ * name, primary muscle group badge, equipment badge, and Personal Record badge (OPT-01).
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ExerciseListCard(
     exercise: Exercise,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    personalRecord: PersonalRecord? = null
 ) {
     Card(
         onClick = onClick,
@@ -80,7 +86,7 @@ fun ExerciseListCard(
         ) {
             ExerciseThumbnail(
                 imageUrl = exercise.imageUrl,
-                contentDescription = exercise.name,
+                contentDescription = null,
                 shape = ThumbnailShape,
                 modifier = Modifier.size(76.dp)
             )
@@ -111,6 +117,9 @@ fun ExerciseListCard(
                         containerColor = MaterialTheme.colorScheme.secondaryContainer,
                         contentColor = MaterialTheme.colorScheme.onSecondaryContainer
                     )
+                    if (personalRecord != null) {
+                        PersonalRecordBadge(maxWeightKg = personalRecord.maxWeightKg)
+                    }
                 }
             }
 
@@ -130,7 +139,8 @@ fun ExerciseListCard(
 fun ExerciseGridCard(
     exercise: Exercise,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    personalRecord: PersonalRecord? = null
 ) {
     Card(
         onClick = onClick,
@@ -145,7 +155,7 @@ fun ExerciseGridCard(
         Column(modifier = Modifier.fillMaxWidth()) {
             ExerciseThumbnail(
                 imageUrl = exercise.imageUrl,
-                contentDescription = exercise.name,
+                contentDescription = null,
                 shape = GridThumbnailShape,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -186,7 +196,43 @@ fun ExerciseGridCard(
                         modifier = Modifier.weight(1f)
                     )
                 }
+
+                if (personalRecord != null) {
+                    PersonalRecordBadge(maxWeightKg = personalRecord.maxWeightKg)
+                }
             }
+        }
+    }
+}
+
+@Composable
+private fun PersonalRecordBadge(
+    maxWeightKg: Double,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.tertiaryContainer,
+        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+        shape = BadgeShape,
+        modifier = modifier
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = Icons.Filled.EmojiEvents,
+                contentDescription = null,
+                modifier = Modifier.size(13.dp)
+            )
+            Spacer(modifier = Modifier.width(4.dp))
+            Text(
+                text = "PR: ${formatKg(maxWeightKg)} kg",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }
@@ -194,7 +240,7 @@ fun ExerciseGridCard(
 @Composable
 private fun ExerciseThumbnail(
     imageUrl: String,
-    contentDescription: String,
+    contentDescription: String?,
     shape: Shape,
     modifier: Modifier = Modifier
 ) {
@@ -268,6 +314,13 @@ private fun ExerciseListCardPreview() {
                 muscleGroup = MuscleGroup.CHEST,
                 equipment = "Barbell"
             ),
+            personalRecord = PersonalRecord(
+                exerciseId = "bench_press",
+                exerciseName = "Barbell Bench Press",
+                maxWeightKg = 80.0,
+                repsAtMaxWeight = 8,
+                estimatedOneRepMaxKg = 101.3
+            ),
             onClick = {},
             modifier = Modifier.padding(16.dp)
         )
@@ -284,6 +337,13 @@ private fun ExerciseGridCardPreview() {
                 name = "Barbell Back Squat",
                 muscleGroup = MuscleGroup.LEGS,
                 equipment = "Barbell"
+            ),
+            personalRecord = PersonalRecord(
+                exerciseId = "barbell_squat",
+                exerciseName = "Barbell Back Squat",
+                maxWeightKg = 100.0,
+                repsAtMaxWeight = 5,
+                estimatedOneRepMaxKg = 116.7
             ),
             onClick = {},
             modifier = Modifier.padding(12.dp)

@@ -6,6 +6,8 @@ object LoggerTestTags {
     const val ADD_EXERCISE_BUTTON = "logger_add_exercise_button"
     const val ELAPSED_TIME = "logger_elapsed_time"
     const val EXERCISE_CARD = "logger_exercise_card"
+    const val PR_BADGE = "logger_pr_badge"
+    const val NEW_PR_BADGE = "logger_new_pr_badge"
     const val ADD_SET_BUTTON = "logger_add_set_button"
     const val SET_ROW = "logger_set_row"
     const val SET_WEIGHT_INPUT = "logger_set_weight_input"

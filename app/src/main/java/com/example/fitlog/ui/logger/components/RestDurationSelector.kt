@@ -1,7 +1,8 @@
 package com.example.fitlog.ui.logger.components
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -21,16 +22,18 @@ import com.example.fitlog.ui.theme.FitlogTheme
  * Lets the user pick the default rest length (stored in Preferences DataStore, Lesson 9).
  * FilterChip reserves a 48dp touch target even though it draws 32dp high (Lesson 4).
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun RestDurationSelector(
     selectedSeconds: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Row(
+    FlowRow(
         modifier = modifier,
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        itemVerticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         Text(
             text = "Nghỉ mặc định:",

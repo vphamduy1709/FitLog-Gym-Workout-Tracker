@@ -33,7 +33,7 @@ import com.example.fitlog.ui.history.HistoryScreen
 import com.example.fitlog.ui.history.SessionDetailScreen
 import com.example.fitlog.ui.history.SessionDetailViewModel
 import com.example.fitlog.ui.home.HomeScreen
-import com.example.fitlog.ui.home.findPresetRoutineById
+import com.example.fitlog.ui.home.PresetRoutine
 import com.example.fitlog.ui.logger.ActiveWorkoutScreen
 import com.example.fitlog.ui.navigation.FitLogRoutes
 import com.example.fitlog.ui.navigation.TopLevelDestination
@@ -47,8 +47,34 @@ fun FitLogApp(
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = navBackStackEntry?.destination
     val useNavigationRail = windowSize != WindowWidthSizeClass.Compact
-    // State Hoisting (Lesson 5): giữ tạm ID của Preset Routine chọn ở Home để truyền sang Logger.
+
+    // State Hoisting (Lesson 5): giữ tạm thông tin Preset / Custom Routine chọn ở Home
+    // để truyền sang Logger (hỗ trợ cả 4 lịch mẫu cố định lẫn Routine cá nhân do người dùng tạo).
     var pendingPresetId by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingPresetTitle by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingPresetSubtitle by rememberSaveable { mutableStateOf("") }
+    var pendingPresetExerciseIds by rememberSaveable { mutableStateOf(ArrayList<String>()) }
+    var pendingPresetExerciseNames by rememberSaveable { mutableStateOf(ArrayList<String>()) }
+
+    val pendingPreset = if (pendingPresetId != null && pendingPresetTitle != null) {
+        PresetRoutine(
+            id = pendingPresetId!!,
+            title = pendingPresetTitle!!,
+            subtitle = pendingPresetSubtitle,
+            exerciseIds = pendingPresetExerciseIds,
+            exerciseNames = pendingPresetExerciseNames
+        )
+    } else {
+        null
+    }
+
+    val clearPendingPreset = {
+        pendingPresetId = null
+        pendingPresetTitle = null
+        pendingPresetSubtitle = ""
+        pendingPresetExerciseIds = ArrayList()
+        pendingPresetExerciseNames = ArrayList()
+    }
 
     val navigateToTopLevel: (TopLevelDestination) -> Unit = { destination ->
         navController.navigate(destination.route) {
@@ -75,7 +101,7 @@ fun FitLogApp(
                             icon = {
                                 Icon(
                                     imageVector = destination.icon,
-                                    contentDescription = destination.label
+                                    contentDescription = null
                                 )
                             },
                             label = { Text(destination.label) }
@@ -105,7 +131,7 @@ fun FitLogApp(
                             icon = {
                                 Icon(
                                     imageVector = destination.icon,
-                                    contentDescription = destination.label
+                                    contentDescription = null
                                 )
                             },
                             label = { Text(destination.label) }
@@ -122,11 +148,15 @@ fun FitLogApp(
                 composable(TopLevelDestination.HOME.route) {
                     HomeScreen(
                         onStartEmptyWorkout = {
-                            pendingPresetId = null
+                            clearPendingPreset()
                             navigateToTopLevel(TopLevelDestination.LOGGER)
                         },
                         onStartPresetRoutine = { routine ->
                             pendingPresetId = routine.id
+                            pendingPresetTitle = routine.title
+                            pendingPresetSubtitle = routine.subtitle
+                            pendingPresetExerciseIds = ArrayList(routine.exerciseIds)
+                            pendingPresetExerciseNames = ArrayList(routine.exerciseNames)
                             navigateToTopLevel(TopLevelDestination.LOGGER)
                         }
                     )
@@ -153,10 +183,8 @@ fun FitLogApp(
                         onWorkoutSaved = {
                             navigateToTopLevel(TopLevelDestination.HISTORY)
                         },
-                        pendingPreset = findPresetRoutineById(pendingPresetId),
-                        onPresetConsumed = {
-                            pendingPresetId = null
-                        }
+                        pendingPreset = pendingPreset,
+                        onPresetConsumed = clearPendingPreset
                     )
                 }
                 composable(TopLevelDestination.HISTORY.route) {

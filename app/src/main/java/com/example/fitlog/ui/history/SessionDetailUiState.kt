@@ -1,5 +1,7 @@
 package com.example.fitlog.ui.history
 
+import com.example.fitlog.data.model.PersonalRecord
+
 /** A saved session, formatted for the detail screen. */
 data class SessionDetail(
     val sessionId: Long,
@@ -8,7 +10,8 @@ data class SessionDetail(
     val durationText: String,
     val totalVolumeKg: Double,
     val exercises: List<ExerciseSets>,
-    val shareText: String
+    val shareText: String,
+    val personalRecords: Map<String, PersonalRecord> = emptyMap()
 )
 
 /** Immutable state of the session detail screen. */

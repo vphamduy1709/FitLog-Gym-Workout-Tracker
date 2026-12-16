@@ -2,8 +2,11 @@ package com.example.fitlog.ui.catalog
 
 import com.example.fitlog.data.model.Exercise
 import com.example.fitlog.data.model.MuscleGroup
+import com.example.fitlog.data.model.WorkoutSession
+import com.example.fitlog.data.model.WorkoutSet
 import com.example.fitlog.data.repository.ExerciseRepository
 import com.example.fitlog.data.repository.UserPreferencesRepository
+import com.example.fitlog.testutil.RecordingWorkoutRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -320,4 +323,40 @@ class CatalogViewModelTest {
         assertTrue(nonMatchingCombo.isEmpty())
         assertEquals(listOf("plank"), localizedMuscleQuery.map { it.id })
     }
+
+    @Test
+    fun personalRecords_whenWorkoutSaved_emitsHeaviestWeightPerExercise() =
+        runTest(mainDispatcherRule.dispatcher) {
+            // Arrange
+            val exerciseRepo = FakeCatalogExerciseRepository { sampleExercises }
+            val prefsRepo = FakeUserPreferencesRepository()
+            val workoutRepo = RecordingWorkoutRepository()
+            val viewModel = CatalogViewModel(exerciseRepo, prefsRepo, workoutRepo)
+
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                viewModel.uiState.collect()
+            }
+            advanceUntilIdle()
+
+            // Act
+            workoutRepo.saveWorkoutSession(
+                session = WorkoutSession(
+                    title = "Leg & Chest",
+                    startTimeMillis = 1_000L,
+                    durationSeconds = 1_800L,
+                    totalVolumeKg = 1_100.0
+                ),
+                sets = listOf(
+                    WorkoutSet(0L, 0L, "bench_press", "Barbell Bench Press", 1, 75.0, 6, true),
+                    WorkoutSet(0L, 0L, "barbell_squat", "Barbell Back Squat", 1, 100.0, 5, true)
+                )
+            )
+            advanceUntilIdle()
+
+            // Assert
+            val state = viewModel.uiState.value as CatalogUiState.Success
+            assertEquals(75.0, state.personalRecords["bench_press"]?.maxWeightKg ?: 0.0, 0.001)
+            assertEquals(100.0, state.personalRecords["barbell_squat"]?.maxWeightKg ?: 0.0, 0.001)
+            assertNull(state.personalRecords["plank"])
+        }
 }

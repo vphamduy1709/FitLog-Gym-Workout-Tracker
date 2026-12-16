@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -48,6 +49,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
@@ -57,6 +60,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.fitlog.data.model.Exercise
 import com.example.fitlog.data.model.MuscleGroup
+import com.example.fitlog.data.model.PersonalRecord
 import com.example.fitlog.ui.theme.FitlogTheme
 
 object CatalogTestTags {
@@ -112,7 +116,11 @@ fun CatalogContent(
     onExerciseClick: (Exercise) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Column(modifier = modifier.fillMaxSize()) {
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .imePadding()
+    ) {
         CatalogHeader(
             uiState = uiState,
             onToggleLayout = onToggleLayout
@@ -167,6 +175,7 @@ fun CatalogContent(
                 } else if (uiState.isGridLayout) {
                     ExerciseGrid(
                         exercises = uiState.exercises,
+                        personalRecords = uiState.personalRecords,
                         onExerciseClick = onExerciseClick,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -175,6 +184,7 @@ fun CatalogContent(
                 } else {
                     ExerciseList(
                         exercises = uiState.exercises,
+                        personalRecords = uiState.personalRecords,
                         onExerciseClick = onExerciseClick,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -203,7 +213,8 @@ private fun CatalogHeader(
             Text(
                 text = "Thư viện bài tập",
                 style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.semantics { heading() }
             )
             if (uiState is CatalogUiState.Success) {
                 val countLabel = if (uiState.hasActiveFilter) {
@@ -344,6 +355,7 @@ private fun MuscleGroupFilterRow(
 @Composable
 private fun ExerciseList(
     exercises: List<Exercise>,
+    personalRecords: Map<String, PersonalRecord>,
     onExerciseClick: (Exercise) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -359,6 +371,7 @@ private fun ExerciseList(
         ) { exercise ->
             ExerciseListCard(
                 exercise = exercise,
+                personalRecord = personalRecords[exercise.id],
                 onClick = { onExerciseClick(exercise) },
                 modifier = Modifier.animateItem()
             )
@@ -369,6 +382,7 @@ private fun ExerciseList(
 @Composable
 private fun ExerciseGrid(
     exercises: List<Exercise>,
+    personalRecords: Map<String, PersonalRecord>,
     onExerciseClick: (Exercise) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -386,6 +400,7 @@ private fun ExerciseGrid(
         ) { exercise ->
             ExerciseGridCard(
                 exercise = exercise,
+                personalRecord = personalRecords[exercise.id],
                 onClick = { onExerciseClick(exercise) },
                 modifier = Modifier.animateItem()
             )

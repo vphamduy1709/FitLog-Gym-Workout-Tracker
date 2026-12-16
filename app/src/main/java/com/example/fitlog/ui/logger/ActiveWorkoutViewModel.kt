@@ -8,6 +8,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.fitlog.FitLogApplication
 import com.example.fitlog.data.model.Exercise
 import com.example.fitlog.data.model.WorkoutSession
+import com.example.fitlog.data.model.calculatePersonalRecords
 import com.example.fitlog.data.model.calculateSessionVolume
 import com.example.fitlog.data.repository.ExerciseRepository
 import com.example.fitlog.data.repository.UserPreferencesRepository
@@ -68,6 +69,13 @@ class ActiveWorkoutViewModel(
                 _uiState.update { it.copy(defaultRestSeconds = seconds) }
             }
         }
+        viewModelScope.launch {
+            workoutRepository.getAllSessionsWithSetsStream().collect { sessions ->
+                _uiState.update { state ->
+                    state.copy(personalRecords = sessions.calculatePersonalRecords())
+                }
+            }
+        }
     }
 
     // region Preset routine (Home -> Logger)
@@ -98,6 +106,7 @@ class ActiveWorkoutViewModel(
             ActiveWorkoutUiState(
                 workoutTitle = request.title,
                 defaultRestSeconds = current.defaultRestSeconds,
+                personalRecords = current.personalRecords,
                 isLoadingPreset = true
             )
         }
@@ -413,6 +422,7 @@ class ActiveWorkoutViewModel(
                 _uiState.update { current ->
                     ActiveWorkoutUiState(
                         defaultRestSeconds = current.defaultRestSeconds,
+                        personalRecords = current.personalRecords,
                         savedSessionId = sessionId
                     )
                 }

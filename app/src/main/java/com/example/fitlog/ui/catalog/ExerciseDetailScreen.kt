@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.Handyman
 import androidx.compose.material.icons.filled.PlayCircle
@@ -52,6 +53,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -64,6 +66,8 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.example.fitlog.data.model.Exercise
 import com.example.fitlog.data.model.MuscleGroup
+import com.example.fitlog.data.model.PersonalRecord
+import com.example.fitlog.ui.history.formatKg
 import com.example.fitlog.ui.theme.FitlogTheme
 
 object ExerciseDetailTestTags {
@@ -72,6 +76,7 @@ object ExerciseDetailTestTags {
     const val HERO_IMAGE = "exercise_detail_hero_image"
     const val MUSCLE_INFO = "exercise_detail_muscle_info"
     const val EQUIPMENT_INFO = "exercise_detail_equipment_info"
+    const val PERSONAL_RECORD_CARD = "exercise_detail_personal_record_card"
     const val WATCH_VIDEO_BUTTON = "exercise_detail_watch_video_button"
     const val EMPTY_INSTRUCTIONS = "exercise_detail_empty_instructions"
     const val LOADING_STATE = "exercise_detail_loading"
@@ -176,6 +181,7 @@ fun ExerciseDetailContent(
             is ExerciseDetailUiState.Success -> {
                 ExerciseDetailBody(
                     exercise = uiState.exercise,
+                    personalRecord = uiState.personalRecord,
                     onWatchVideo = { onWatchVideo(uiState.exercise) },
                     modifier = Modifier
                         .fillMaxWidth()
@@ -189,6 +195,7 @@ fun ExerciseDetailContent(
 @Composable
 private fun ExerciseDetailBody(
     exercise: Exercise,
+    personalRecord: PersonalRecord?,
     onWatchVideo: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -242,6 +249,15 @@ private fun ExerciseDetailBody(
                             .testTag(ExerciseDetailTestTags.EQUIPMENT_INFO)
                     )
                 }
+
+                if (personalRecord != null) {
+                    ExercisePersonalRecordCard(
+                        personalRecord = personalRecord,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag(ExerciseDetailTestTags.PERSONAL_RECORD_CARD)
+                    )
+                }
             }
         }
 
@@ -276,7 +292,8 @@ private fun ExerciseDetailBody(
                 Text(
                     text = "Các bước thực hiện",
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.semantics { heading() }
                 )
                 if (exercise.instructions.isNotEmpty()) {
                     Text(
@@ -371,6 +388,50 @@ private fun ExerciseHeroImage(
             onError = { isImageLoaded = false },
             modifier = Modifier.fillMaxSize()
         )
+    }
+}
+
+@Composable
+private fun ExercisePersonalRecordCard(
+    personalRecord: PersonalRecord,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.tertiaryContainer,
+        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+        shape = InfoCardShape,
+        modifier = modifier.semantics(mergeDescendants = true) {}
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Filled.EmojiEvents,
+                contentDescription = null,
+                modifier = Modifier.size(28.dp)
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = "Kỷ lục cá nhân (PR)",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.85f)
+                )
+                Text(
+                    text = "${formatKg(personalRecord.maxWeightKg)} kg × ${personalRecord.repsAtMaxWeight} reps",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "1RM ước tính: ${formatKg(personalRecord.estimatedOneRepMaxKg)} kg",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.85f)
+                )
+            }
+        }
     }
 }
 

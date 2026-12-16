@@ -2,6 +2,7 @@ package com.example.fitlog.ui.logger
 
 import com.example.fitlog.data.model.Exercise
 import com.example.fitlog.data.model.MuscleGroup
+import com.example.fitlog.data.model.PersonalRecord
 
 /**
  * One set row being edited. Weight and reps are kept as raw text so partially typed
@@ -73,6 +74,7 @@ data class ActiveWorkoutUiState(
     val startTimeMillis: Long? = null,
     val elapsedSeconds: Long = 0L,
     val exercises: List<LoggedExercise> = emptyList(),
+    val personalRecords: Map<String, PersonalRecord> = emptyMap(),
     val picker: ExercisePickerState = ExercisePickerState.Hidden,
     val defaultRestSeconds: Int = DEFAULT_REST_SECONDS,
     val restTimer: RestTimerState? = null,

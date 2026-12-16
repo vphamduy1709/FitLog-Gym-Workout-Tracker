@@ -5,14 +5,20 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -23,6 +29,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -39,11 +46,13 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.fitlog.data.model.PersonalRecord
 import com.example.fitlog.data.model.WorkoutSet
 import com.example.fitlog.ui.history.components.HistoryTestTags
 import com.example.fitlog.ui.theme.FitlogTheme
@@ -186,7 +195,10 @@ private fun SessionDetailList(
             )
         }
         items(items = detail.exercises, key = { it.exerciseId }) { exercise ->
-            ExerciseSetsCard(exercise = exercise)
+            ExerciseSetsCard(
+                exercise = exercise,
+                personalRecord = detail.personalRecords[exercise.exerciseId]
+            )
         }
     }
 }
@@ -222,6 +234,7 @@ private fun SessionHeader(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = 8.dp)
+                .heightIn(min = 48.dp)
                 .testTag(HistoryTestTags.SHARE_BUTTON)
         ) {
             Icon(imageVector = Icons.Filled.Share, contentDescription = null)
@@ -231,20 +244,86 @@ private fun SessionHeader(
 }
 
 @Composable
-private fun ExerciseSetsCard(exercise: ExerciseSets) {
+private fun ExerciseSetsCard(
+    exercise: ExerciseSets,
+    personalRecord: PersonalRecord? = null
+) {
+    val hasRecordInSession = personalRecord != null &&
+        exercise.sets.any { set ->
+            set.isCompleted && set.weightKg > 0.0 && set.weightKg >= personalRecord.maxWeightKg
+        }
+
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp)) {
-            Text(text = exercise.exerciseName, style = MaterialTheme.typography.titleMedium)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = exercise.exerciseName,
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.weight(1f)
+                )
+                if (hasRecordInSession) {
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Surface(
+                        color = MaterialTheme.colorScheme.tertiaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.testTag(HistoryTestTags.prBadge(exercise.exerciseId))
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.EmojiEvents,
+                                contentDescription = null,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "PR: ${formatKg(personalRecord.maxWeightKg)} kg",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                }
+            }
             HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
             exercise.sets.forEach { set ->
+                val isRecordSet = personalRecord != null &&
+                    set.isCompleted &&
+                    set.weightKg > 0.0 &&
+                    set.weightKg >= personalRecord.maxWeightKg
+
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween
+                        .padding(vertical = 4.dp)
+                        .semantics(mergeDescendants = true) {},
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(text = "Set ${set.setNumber}", style = MaterialTheme.typography.bodyLarge)
-                    Text(text = set.formatWeightAndReps(), style = MaterialTheme.typography.bodyLarge)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (isRecordSet) {
+                            Icon(
+                                imageVector = Icons.Filled.EmojiEvents,
+                                contentDescription = "Kỷ lục cá nhân",
+                                tint = MaterialTheme.colorScheme.tertiary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                        }
+                        Text(
+                            text = set.formatWeightAndReps(),
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = if (isRecordSet) FontWeight.SemiBold else FontWeight.Normal
+                        )
+                    }
                 }
             }
         }

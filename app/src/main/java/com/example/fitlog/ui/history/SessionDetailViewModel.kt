@@ -8,7 +8,9 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.fitlog.FitLogApplication
+import com.example.fitlog.data.model.PersonalRecord
 import com.example.fitlog.data.model.WorkoutSessionWithSets
+import com.example.fitlog.data.model.calculatePersonalRecords
 import com.example.fitlog.data.repository.WorkoutRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,7 +28,7 @@ internal const val DELETE_FAILED_ERROR = "Không xóa được buổi tập. Vui
 /**
  * ViewModel of the session detail screen. The session id comes from the navigation route
  * `session_detail/{sessionId}` through [SavedStateHandle] (Lesson 7).
- * After [deleteSession], Room emits `null` for this id and the state becomes [SessionDetailUiState.NotFound].
+ * Combines the target session stream with all sessions to highlight Personal Records (OPT-01).
  */
 class SessionDetailViewModel(
     savedStateHandle: SavedStateHandle,
@@ -43,12 +45,17 @@ class SessionDetailViewModel(
     private val deleteState = MutableStateFlow(DeleteState())
 
     val uiState: StateFlow<SessionDetailUiState> =
-        combine(workoutRepository.getSessionWithSetsStream(sessionId), deleteState) { session, delete ->
+        combine(
+            workoutRepository.getSessionWithSetsStream(sessionId),
+            workoutRepository.getAllSessionsWithSetsStream(),
+            deleteState
+        ) { session, allSessions, delete ->
             if (session == null) {
                 SessionDetailUiState.NotFound
             } else {
+                val personalRecords = allSessions.calculatePersonalRecords()
                 SessionDetailUiState.Success(
-                    detail = session.toDetail(timeZone),
+                    detail = session.toDetail(timeZone, personalRecords),
                     isDeleting = delete.isDeleting,
                     errorMessage = delete.errorMessage
                 )
@@ -92,7 +99,10 @@ class SessionDetailViewModel(
     }
 }
 
-internal fun WorkoutSessionWithSets.toDetail(timeZone: TimeZone): SessionDetail =
+internal fun WorkoutSessionWithSets.toDetail(
+    timeZone: TimeZone,
+    personalRecords: Map<String, PersonalRecord> = emptyMap()
+): SessionDetail =
     SessionDetail(
         sessionId = session.sessionId,
         title = session.title,
@@ -100,5 +110,6 @@ internal fun WorkoutSessionWithSets.toDetail(timeZone: TimeZone): SessionDetail 
         durationText = formatDuration(session.durationSeconds),
         totalVolumeKg = session.totalVolumeKg,
         exercises = sets.groupByExercise(),
-        shareText = toShareText(timeZone)
+        shareText = toShareText(timeZone),
+        personalRecords = personalRecords
     )

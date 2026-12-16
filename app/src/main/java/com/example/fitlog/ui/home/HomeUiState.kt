@@ -1,5 +1,9 @@
 package com.example.fitlog.ui.home
 
+import com.example.fitlog.data.model.CustomRoutine
+import com.example.fitlog.data.model.Exercise
+import com.example.fitlog.data.model.MuscleGroup
+import com.example.fitlog.data.model.ThemeMode
 import java.util.Locale
 
 /**
@@ -12,16 +16,26 @@ data class WeeklyStats(
 )
 
 /**
- * Một lịch tập mẫu (Preset Routine) hiển thị trên màn hình Trang chủ.
+ * Một lịch tập mẫu (Preset Routine hoặc Custom Routine) hiển thị trên màn hình Trang chủ.
  * Danh sách [exerciseIds] khớp trực tiếp với trường `id` của API `free-exercise-db`
- * để màn Logger nạp đúng bài tập thật khi người dùng chọn Preset (INT-01).
+ * để màn Logger nạp đúng bài tập thật khi người dùng chọn Routine (INT-01 & OPT-02).
  */
 data class PresetRoutine(
     val id: String,
     val title: String,
     val subtitle: String,
     val exerciseIds: List<String>,
-    val exerciseNames: List<String>
+    val exerciseNames: List<String>,
+    val isCustom: Boolean = false
+)
+
+fun CustomRoutine.toPresetRoutine(): PresetRoutine = PresetRoutine(
+    id = id,
+    title = title,
+    subtitle = subtitle,
+    exerciseIds = exerciseIds,
+    exerciseNames = exerciseNames,
+    isCustom = true
 )
 
 /**
@@ -94,18 +108,42 @@ val DEFAULT_PRESET_ROUTINES: List<PresetRoutine> = listOf(
     )
 )
 
-/** Tìm nhanh PresetRoutine theo `id` khi điều hướng từ Home sang Logger. */
-fun findPresetRoutineById(id: String?): PresetRoutine? {
+/** Tìm nhanh PresetRoutine theo `id` (bao gồm cả Routine cá nhân và 4 Preset mặc định). */
+fun findPresetRoutineById(
+    id: String?,
+    customRoutines: List<PresetRoutine> = emptyList()
+): PresetRoutine? {
     if (id == null) return null
-    return DEFAULT_PRESET_ROUTINES.firstOrNull { it.id == id }
+    val allRoutines = customRoutines + DEFAULT_PRESET_ROUTINES
+    return allRoutines.firstOrNull { it.id == id }
 }
+
+/**
+ * Trạng thái của BottomSheet tạo Routine mẫu cá nhân ở Trang chủ (OPT-02).
+ */
+data class RoutineCreatorState(
+    val isOpen: Boolean = false,
+    val title: String = "",
+    val subtitle: String = "",
+    val searchQuery: String = "",
+    val selectedMuscleGroup: MuscleGroup? = null,
+    val isLoadingExercises: Boolean = false,
+    val loadError: String? = null,
+    val filteredExercises: List<Exercise> = emptyList(),
+    val selectedExercises: List<Exercise> = emptyList(),
+    val validationError: String? = null
+)
 
 /**
  * Trạng thái UI bất biến của màn hình Trang chủ (Lesson 7: UiState).
  */
 data class HomeUiState(
     val weeklyStats: WeeklyStats = WeeklyStats(),
-    val presetRoutines: List<PresetRoutine> = DEFAULT_PRESET_ROUTINES
+    val customRoutines: List<PresetRoutine> = emptyList(),
+    val presetRoutines: List<PresetRoutine> = DEFAULT_PRESET_ROUTINES,
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val dynamicColor: Boolean = true,
+    val routineCreator: RoutineCreatorState = RoutineCreatorState()
 )
 
 /**

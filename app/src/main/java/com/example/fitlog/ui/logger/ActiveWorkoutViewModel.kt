@@ -26,6 +26,7 @@ import java.io.IOException
 private const val TICK_MILLIS = 1_000L
 private const val REST_EXTENSION_SECONDS = 15
 private const val DEFAULT_LOAD_ERROR = "Không tải được danh sách bài tập."
+internal const val PRESET_NOT_FOUND_ERROR = "Không tìm thấy bài tập nào cho lịch tập mẫu này."
 internal const val NO_COMPLETED_SET_ERROR =
     "Hãy tick hoàn thành ít nhất 1 hiệp (có số reps) trước khi kết thúc buổi tập."
 internal const val SAVE_FAILED_ERROR = "Không lưu được buổi tập. Vui lòng thử lại."
@@ -47,11 +48,18 @@ class ActiveWorkoutViewModel(
     private val _uiState = MutableStateFlow(ActiveWorkoutUiState())
     val uiState: StateFlow<ActiveWorkoutUiState> = _uiState.asStateFlow()
 
+    private data class PresetRequest(
+        val title: String,
+        val exerciseIds: List<String>
+    )
+
     private var nextSetId = 1L
     private var timerJob: Job? = null
     private var restJob: Job? = null
     private var restEndMillis = 0L
     private var pickerJob: Job? = null
+    private var presetJob: Job? = null
+    private var lastPresetRequest: PresetRequest? = null
     private var allExercises: List<Exercise>? = null
 
     init {
@@ -61,6 +69,92 @@ class ActiveWorkoutViewModel(
             }
         }
     }
+
+    // region Preset routine (Home -> Logger)
+
+    /**
+     * Bắt đầu buổi tập từ một Preset Routine ở Home (INT-01):
+     * lưu tên Preset làm tiêu đề buổi tập và nạp các bài tập thật từ [exerciseRepository].
+     */
+    fun startPresetRoutine(title: String, exerciseIds: List<String>) {
+        val request = PresetRequest(title = title, exerciseIds = exerciseIds)
+        lastPresetRequest = request
+        loadPresetRoutine(request)
+    }
+
+    /** Thử nạp lại Preset Routine sau khi gặp lỗi mạng. */
+    fun retryLoadPreset() {
+        val request = lastPresetRequest ?: return
+        loadPresetRoutine(request)
+    }
+
+    private fun loadPresetRoutine(request: PresetRequest) {
+        presetJob?.cancel()
+        pickerJob?.cancel()
+        timerJob?.cancel()
+        restJob?.cancel()
+
+        _uiState.update { current ->
+            ActiveWorkoutUiState(
+                workoutTitle = request.title,
+                defaultRestSeconds = current.defaultRestSeconds,
+                isLoadingPreset = true
+            )
+        }
+
+        presetJob = viewModelScope.launch {
+            try {
+                val catalog = allExercises ?: exerciseRepository.getExercises()
+                allExercises = catalog
+
+                val exercisesById = catalog.associateBy { it.id }
+                val matchedExercises = request.exerciseIds
+                    .distinct()
+                    .mapNotNull { id -> exercisesById[id] }
+
+                if (matchedExercises.isEmpty()) {
+                    _uiState.update { state ->
+                        state.copy(
+                            isLoadingPreset = false,
+                            presetError = PRESET_NOT_FOUND_ERROR
+                        )
+                    }
+                    return@launch
+                }
+
+                val loggedExercises = matchedExercises.map { exercise ->
+                    LoggedExercise(
+                        exerciseId = exercise.id,
+                        exerciseName = exercise.name,
+                        muscleGroup = exercise.muscleGroup,
+                        sets = listOf(SetInput(id = nextSetId++))
+                    )
+                }
+
+                _uiState.update { state ->
+                    state.copy(
+                        startTimeMillis = clock(),
+                        elapsedSeconds = 0L,
+                        exercises = loggedExercises,
+                        isLoadingPreset = false,
+                        presetError = null
+                    )
+                }
+                startTimerIfNeeded()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: IOException) {
+                _uiState.update { state ->
+                    state.copy(
+                        isLoadingPreset = false,
+                        presetError = e.message ?: DEFAULT_LOAD_ERROR
+                    )
+                }
+            }
+        }
+    }
+
+    // endregion
 
     // region Exercise picker (ModalBottomSheet)
 
@@ -132,6 +226,7 @@ class ActiveWorkoutViewModel(
             state.copy(
                 exercises = exercises,
                 picker = ExercisePickerState.Hidden,
+                presetError = null,
                 startTimeMillis = state.startTimeMillis ?: clock()
             )
         }
@@ -295,8 +390,14 @@ class ActiveWorkoutViewModel(
         }
         val now = clock()
         val start = state.startTimeMillis ?: now
+        val presetTitle = state.workoutTitle
+        val sessionTitle = if (presetTitle.isNullOrBlank()) {
+            defaultWorkoutTitle(start)
+        } else {
+            presetTitle
+        }
         val session = WorkoutSession(
-            title = defaultWorkoutTitle(start),
+            title = sessionTitle,
             startTimeMillis = start,
             durationSeconds = ((now - start) / TICK_MILLIS).coerceAtLeast(0L),
             totalVolumeKg = sets.calculateSessionVolume()
@@ -305,6 +406,8 @@ class ActiveWorkoutViewModel(
         viewModelScope.launch {
             try {
                 val sessionId = workoutRepository.saveWorkoutSession(session, sets)
+                presetJob?.cancel()
+                lastPresetRequest = null
                 timerJob?.cancel()
                 restJob?.cancel()
                 _uiState.update { current ->

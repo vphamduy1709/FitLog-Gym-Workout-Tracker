@@ -127,4 +127,16 @@ class HomeViewModelTest {
         assertEquals("2400", formatVolumeKg(2400.0))
         assertEquals("1250.5", formatVolumeKg(1250.5))
     }
+
+    @Test
+    fun defaultPresetRoutines_haveMatchingIdsAndNamesAndLookupByIdWorks() {
+        // Arrange & Act & Assert
+        assertEquals(4, DEFAULT_PRESET_ROUTINES.size)
+        DEFAULT_PRESET_ROUTINES.forEach { routine ->
+            assertEquals(routine.exerciseIds.size, routine.exerciseNames.size)
+            assertEquals(routine, findPresetRoutineById(routine.id))
+        }
+        assertEquals(null, findPresetRoutineById(null))
+        assertEquals(null, findPresetRoutineById("unknown_preset"))
+    }
 }

@@ -7,8 +7,10 @@ import com.example.fitlog.data.repository.ExerciseRepository
 import com.example.fitlog.testutil.FakeUserPreferencesRepository
 import com.example.fitlog.testutil.MainDispatcherRule
 import com.example.fitlog.testutil.RecordingWorkoutRepository
+import com.example.fitlog.ui.home.HomeViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -532,6 +534,140 @@ class ActiveWorkoutViewModelTest {
         assertFalse(viewModel.state.isSaving)
         assertNull(viewModel.state.savedSessionId)
         assertEquals(1, viewModel.state.exercises.size)
+    }
+
+    // endregion
+
+    // region Preset routine (INT-01)
+
+    @Test
+    fun startPresetRoutine_loadsMatchingExercisesSetsTitleAndStartsTimer() = runLoggerTest {
+        // Arrange
+        val viewModel = createViewModel()
+
+        // Act
+        viewModel.startPresetRoutine(
+            title = "Push Day",
+            exerciseIds = listOf("barbell_squat", "bench_press")
+        )
+        runCurrent()
+        advanceTimeBy(4_000L)
+        runCurrent()
+
+        // Assert
+        val state = viewModel.state
+        assertEquals("Push Day", state.workoutTitle)
+        assertFalse(state.isLoadingPreset)
+        assertNull(state.presetError)
+        assertTrue(state.isStarted)
+        assertEquals(4L, state.elapsedSeconds)
+        assertEquals(listOf("barbell_squat", "bench_press"), state.exercises.map { it.exerciseId })
+        assertTrue(state.exercises.all { it.sets.size == 1 })
+    }
+
+    @Test
+    fun finishWorkout_startedFromPreset_savesWithPresetTitleAndClearsTitle() = runLoggerTest {
+        // Arrange
+        val viewModel = createViewModel()
+        viewModel.startPresetRoutine(
+            title = "Push Day",
+            exerciseIds = listOf("bench_press")
+        )
+        runCurrent()
+        val setId = viewModel.setsOf("bench_press").first().id
+        viewModel.updateWeight("bench_press", setId, "80")
+        viewModel.updateReps("bench_press", setId, "8")
+        viewModel.toggleSetCompleted("bench_press", setId, true)
+
+        // Act
+        viewModel.finishWorkout()
+        runCurrent()
+
+        // Assert
+        val saved = workoutRepository.savedSessions.single()
+        assertEquals("Push Day", saved.session.title)
+        assertEquals(640.0, saved.session.totalVolumeKg, 0.001)
+        assertNull(viewModel.state.workoutTitle)
+    }
+
+    @Test
+    fun startPresetRoutine_repositoryFails_showsErrorThenRetrySucceeds() = runLoggerTest {
+        // Arrange
+        val repository = FakeExerciseRepository(
+            exercises = listOf(benchPress, squat),
+            failure = IOException("Không thể kết nối mạng.")
+        )
+        val viewModel = createViewModel(repository)
+        viewModel.startPresetRoutine(title = "Push Day", exerciseIds = listOf("bench_press"))
+        runCurrent()
+        val errorMessage = viewModel.state.presetError
+
+        // Act
+        repository.failure = null
+        viewModel.retryLoadPreset()
+        runCurrent()
+
+        // Assert
+        assertEquals("Không thể kết nối mạng.", errorMessage)
+        assertNull(viewModel.state.presetError)
+        assertEquals("Push Day", viewModel.state.workoutTitle)
+        assertEquals(listOf("bench_press"), viewModel.state.exercises.map { it.exerciseId })
+    }
+
+    @Test
+    fun startPresetRoutine_whileAnotherWorkoutActive_replacesWorkoutAndStopsRestTimer() = runLoggerTest {
+        // Arrange
+        val viewModel = createViewModel()
+        viewModel.logBenchSet("60", "10")
+        runCurrent()
+
+        // Act
+        viewModel.startPresetRoutine(title = "Leg Day", exerciseIds = listOf("barbell_squat"))
+        runCurrent()
+
+        // Assert
+        assertEquals("Leg Day", viewModel.state.workoutTitle)
+        assertEquals(listOf("barbell_squat"), viewModel.state.exercises.map { it.exerciseId })
+        assertNull(viewModel.state.restTimer)
+    }
+
+    @Test
+    fun finishPresetWorkout_updatesHomeWeeklyStatsThroughSharedRepository() = runLoggerTest {
+        // Arrange
+        val loggerViewModel = createViewModel()
+        val homeViewModel = HomeViewModel(
+            workoutRepository = workoutRepository,
+            currentTimeProvider = { testScheduler.currentTime }
+        )
+        val collector = backgroundScope.launch { homeViewModel.uiState.collect {} }
+        runCurrent()
+        assertEquals(0, homeViewModel.uiState.value.weeklyStats.sessionCount)
+
+        // Act: nạp Preset, hoàn thành 2 hiệp rồi lưu buổi tập
+        loggerViewModel.startPresetRoutine(
+            title = "Push Day",
+            exerciseIds = listOf("bench_press", "dumbbell_curl")
+        )
+        runCurrent()
+        val benchSetId = loggerViewModel.setsOf("bench_press").first().id
+        loggerViewModel.updateWeight("bench_press", benchSetId, "60")
+        loggerViewModel.updateReps("bench_press", benchSetId, "10")
+        loggerViewModel.toggleSetCompleted("bench_press", benchSetId, true)
+
+        val curlSetId = loggerViewModel.setsOf("dumbbell_curl").first().id
+        loggerViewModel.updateWeight("dumbbell_curl", curlSetId, "12.5")
+        loggerViewModel.updateReps("dumbbell_curl", curlSetId, "12")
+        loggerViewModel.toggleSetCompleted("dumbbell_curl", curlSetId, true)
+
+        loggerViewModel.finishWorkout()
+        runCurrent()
+
+        // Assert: thống kê tuần ở Home tự động nhảy đúng số buổi, volume và số hiệp
+        val stats = homeViewModel.uiState.value.weeklyStats
+        assertEquals(1, stats.sessionCount)
+        assertEquals(750.0, stats.totalVolumeKg, 0.001)
+        assertEquals(2, stats.totalSets)
+        collector.cancel()
     }
 
     // endregion

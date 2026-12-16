@@ -2,6 +2,7 @@ package com.example.fitlog.ui.logger.components
 
 /** Stable test tags for Compose UI tests of the logger screen (TEST-02). */
 object LoggerTestTags {
+    const val WORKOUT_TITLE = "logger_workout_title"
     const val ADD_EXERCISE_BUTTON = "logger_add_exercise_button"
     const val ELAPSED_TIME = "logger_elapsed_time"
     const val EXERCISE_CARD = "logger_exercise_card"

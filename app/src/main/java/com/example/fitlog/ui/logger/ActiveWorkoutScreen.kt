@@ -38,12 +38,14 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.fitlog.data.model.Exercise
 import com.example.fitlog.data.model.MuscleGroup
+import com.example.fitlog.ui.home.PresetRoutine
 import com.example.fitlog.ui.logger.components.ExerciseCard
 import com.example.fitlog.ui.logger.components.ExercisePickerSheet
 import com.example.fitlog.ui.logger.components.LoggerTestTags
@@ -61,10 +63,24 @@ import com.example.fitlog.ui.theme.FitlogTheme
 fun ActiveWorkoutScreen(
     onWorkoutSaved: () -> Unit,
     modifier: Modifier = Modifier,
+    pendingPreset: PresetRoutine? = null,
+    onPresetConsumed: () -> Unit = {},
     viewModel: ActiveWorkoutViewModel = viewModel(factory = ActiveWorkoutViewModel.Factory)
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val currentOnWorkoutSaved by rememberUpdatedState(onWorkoutSaved)
+    val currentOnPresetConsumed by rememberUpdatedState(onPresetConsumed)
+
+    // Nạp Preset Routine một lần khi người dùng bấm thẻ lịch tập mẫu từ Home (INT-01).
+    LaunchedEffect(pendingPreset) {
+        if (pendingPreset != null) {
+            viewModel.startPresetRoutine(
+                title = pendingPreset.title,
+                exerciseIds = pendingPreset.exerciseIds
+            )
+            currentOnPresetConsumed()
+        }
+    }
 
     // One-shot navigation driven by state: navigate, then tell the ViewModel it was handled.
     LaunchedEffect(uiState.savedSessionId) {
@@ -81,6 +97,7 @@ fun ActiveWorkoutScreen(
         onExerciseSelected = viewModel::addExercise,
         onPickerRetry = viewModel::retryLoadExercises,
         onPickerDismiss = viewModel::dismissExercisePicker,
+        onRetryLoadPreset = viewModel::retryLoadPreset,
         onAddSet = viewModel::addSet,
         onRemoveSet = viewModel::removeSet,
         onWeightChange = viewModel::updateWeight,
@@ -112,7 +129,8 @@ fun ActiveWorkoutContent(
     onAddRestTime: () -> Unit,
     onSkipRest: () -> Unit,
     onFinishWorkout: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onRetryLoadPreset: () -> Unit = {}
 ) {
     // While typing, the rest-length chips and the bottom bar are hidden so the set inputs keep
     // enough room above the keyboard (e.g. in landscape). The rest timer keeps running.
@@ -123,6 +141,7 @@ fun ActiveWorkoutContent(
             .imePadding()
     ) {
         WorkoutHeader(
+            title = uiState.workoutTitle ?: "Buổi tập",
             elapsedSeconds = uiState.elapsedSeconds,
             isStarted = uiState.isStarted
         )
@@ -133,51 +152,66 @@ fun ActiveWorkoutContent(
                 modifier = Modifier.padding(horizontal = 16.dp)
             )
         }
-        if (uiState.exercises.isEmpty()) {
-            EmptyWorkout(onAddExerciseClick = onAddExerciseClick)
-        } else {
-            LazyColumn(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                items(items = uiState.exercises, key = { it.exerciseId }) { exercise ->
-                    ExerciseCard(
-                        exercise = exercise,
-                        onAddSet = { onAddSet(exercise.exerciseId) },
-                        onRemoveSet = { setId -> onRemoveSet(exercise.exerciseId, setId) },
-                        onWeightChange = { setId, input ->
-                            onWeightChange(exercise.exerciseId, setId, input)
-                        },
-                        onRepsChange = { setId, input ->
-                            onRepsChange(exercise.exerciseId, setId, input)
-                        },
-                        onCompletedChange = { setId, isCompleted ->
-                            onSetCompletedChange(exercise.exerciseId, setId, isCompleted)
+        when {
+            uiState.isLoadingPreset -> {
+                PresetLoadingState(
+                    presetTitle = uiState.workoutTitle ?: "lịch tập mẫu"
+                )
+            }
+            uiState.presetError != null && uiState.exercises.isEmpty() -> {
+                PresetErrorState(
+                    message = uiState.presetError,
+                    onRetry = onRetryLoadPreset,
+                    onAddExerciseClick = onAddExerciseClick
+                )
+            }
+            uiState.exercises.isEmpty() -> {
+                EmptyWorkout(onAddExerciseClick = onAddExerciseClick)
+            }
+            else -> {
+                LazyColumn(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    items(items = uiState.exercises, key = { it.exerciseId }) { exercise ->
+                        ExerciseCard(
+                            exercise = exercise,
+                            onAddSet = { onAddSet(exercise.exerciseId) },
+                            onRemoveSet = { setId -> onRemoveSet(exercise.exerciseId, setId) },
+                            onWeightChange = { setId, input ->
+                                onWeightChange(exercise.exerciseId, setId, input)
+                            },
+                            onRepsChange = { setId, input ->
+                                onRepsChange(exercise.exerciseId, setId, input)
+                            },
+                            onCompletedChange = { setId, isCompleted ->
+                                onSetCompletedChange(exercise.exerciseId, setId, isCompleted)
+                            }
+                        )
+                    }
+                    item(key = "add_exercise") {
+                        OutlinedButton(
+                            onClick = onAddExerciseClick,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag(LoggerTestTags.ADD_EXERCISE_BUTTON)
+                        ) {
+                            Icon(imageVector = Icons.Filled.Add, contentDescription = null)
+                            Text(text = "Thêm bài tập", modifier = Modifier.padding(start = 8.dp))
                         }
-                    )
-                }
-                item(key = "add_exercise") {
-                    OutlinedButton(
-                        onClick = onAddExerciseClick,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag(LoggerTestTags.ADD_EXERCISE_BUTTON)
-                    ) {
-                        Icon(imageVector = Icons.Filled.Add, contentDescription = null)
-                        Text(text = "Thêm bài tập", modifier = Modifier.padding(start = 8.dp))
                     }
                 }
-            }
-            if (!isTyping) {
-                WorkoutBottomBar(
-                    uiState = uiState,
-                    onAddRestTime = onAddRestTime,
-                    onSkipRest = onSkipRest,
-                    onFinishWorkout = onFinishWorkout
-                )
+                if (!isTyping) {
+                    WorkoutBottomBar(
+                        uiState = uiState,
+                        onAddRestTime = onAddRestTime,
+                        onSkipRest = onSkipRest,
+                        onFinishWorkout = onFinishWorkout
+                    )
+                }
             }
         }
     }
@@ -198,18 +232,27 @@ fun ActiveWorkoutContent(
 }
 
 @Composable
-private fun WorkoutHeader(elapsedSeconds: Long, isStarted: Boolean) {
+private fun WorkoutHeader(
+    title: String,
+    elapsedSeconds: Long,
+    isStarted: Boolean
+) {
     val elapsedText = formatElapsed(elapsedSeconds)
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text(
-            text = "Buổi tập",
-            style = MaterialTheme.typography.headlineSmall
+            text = title,
+            style = MaterialTheme.typography.headlineSmall,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .weight(1f)
+                .testTag(LoggerTestTags.WORKOUT_TITLE)
         )
         Text(
             text = elapsedText,
@@ -275,6 +318,60 @@ private fun WorkoutBottomBar(
                 Icon(imageVector = Icons.Filled.CheckCircle, contentDescription = null)
                 Text(text = "Hoàn thành buổi tập", modifier = Modifier.padding(start = 8.dp))
             }
+        }
+    }
+}
+
+@Composable
+private fun PresetLoadingState(presetTitle: String) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(24.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        CircularProgressIndicator()
+        Text(
+            text = "Đang nạp $presetTitle...",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 16.dp)
+        )
+    }
+}
+
+@Composable
+private fun PresetErrorState(
+    message: String,
+    onRetry: () -> Unit,
+    onAddExerciseClick: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(24.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodyMedium,
+            textAlign = TextAlign.Center,
+            color = MaterialTheme.colorScheme.error,
+            modifier = Modifier.padding(bottom = 16.dp)
+        )
+        Button(onClick = onRetry) {
+            Text(text = "Thử lại")
+        }
+        OutlinedButton(
+            onClick = onAddExerciseClick,
+            modifier = Modifier
+                .padding(top = 8.dp)
+                .testTag(LoggerTestTags.ADD_EXERCISE_BUTTON)
+        ) {
+            Icon(imageVector = Icons.Filled.Add, contentDescription = null)
+            Text(text = "Thêm bài tập thủ công", modifier = Modifier.padding(start = 8.dp))
         }
     }
 }

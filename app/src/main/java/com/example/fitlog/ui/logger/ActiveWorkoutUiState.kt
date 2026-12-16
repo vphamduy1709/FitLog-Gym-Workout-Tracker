@@ -57,21 +57,27 @@ const val DEFAULT_REST_SECONDS: Int = 60
 /**
  * Immutable UI state of the Active Workout Logger screen.
  *
+ * @property workoutTitle tiêu đề buổi tập khi mở từ Preset Routine (ví dụ "Push Day"); `null` nếu là buổi tập trống.
  * @property startTimeMillis when the first exercise was added; `null` until the workout starts.
  * @property defaultRestSeconds rest length read from DataStore, used when a set is completed.
  * @property restTimer running rest countdown, or `null` when no rest is in progress.
+ * @property isLoadingPreset `true` trong lúc nạp danh sách bài tập thật từ API cho Preset Routine.
+ * @property presetError thông báo lỗi nếu nạp Preset Routine từ API thất bại.
  * @property isSaving `true` while the workout is being written to the repository.
  * @property finishError message shown when the workout cannot be finished or saved.
  * @property savedSessionId id of the session just saved; the screen navigates to History once
  *   and then calls `onWorkoutSavedHandled()`.
  */
 data class ActiveWorkoutUiState(
+    val workoutTitle: String? = null,
     val startTimeMillis: Long? = null,
     val elapsedSeconds: Long = 0L,
     val exercises: List<LoggedExercise> = emptyList(),
     val picker: ExercisePickerState = ExercisePickerState.Hidden,
     val defaultRestSeconds: Int = DEFAULT_REST_SECONDS,
     val restTimer: RestTimerState? = null,
+    val isLoadingPreset: Boolean = false,
+    val presetError: String? = null,
     val isSaving: Boolean = false,
     val finishError: String? = null,
     val savedSessionId: Long? = null

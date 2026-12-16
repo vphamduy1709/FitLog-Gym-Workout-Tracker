@@ -14,6 +14,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -30,6 +33,7 @@ import com.example.fitlog.ui.history.HistoryScreen
 import com.example.fitlog.ui.history.SessionDetailScreen
 import com.example.fitlog.ui.history.SessionDetailViewModel
 import com.example.fitlog.ui.home.HomeScreen
+import com.example.fitlog.ui.home.findPresetRoutineById
 import com.example.fitlog.ui.logger.ActiveWorkoutScreen
 import com.example.fitlog.ui.navigation.FitLogRoutes
 import com.example.fitlog.ui.navigation.TopLevelDestination
@@ -43,6 +47,8 @@ fun FitLogApp(
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = navBackStackEntry?.destination
     val useNavigationRail = windowSize != WindowWidthSizeClass.Compact
+    // State Hoisting (Lesson 5): giữ tạm ID của Preset Routine chọn ở Home để truyền sang Logger.
+    var pendingPresetId by rememberSaveable { mutableStateOf<String?>(null) }
 
     val navigateToTopLevel: (TopLevelDestination) -> Unit = { destination ->
         navController.navigate(destination.route) {
@@ -116,10 +122,11 @@ fun FitLogApp(
                 composable(TopLevelDestination.HOME.route) {
                     HomeScreen(
                         onStartEmptyWorkout = {
+                            pendingPresetId = null
                             navigateToTopLevel(TopLevelDestination.LOGGER)
                         },
-                        onStartPresetRoutine = {
-                            // Ở INT-01 sẽ truyền thêm thông tin PresetRoutine sang Logger để nạp sẵn bài tập & tiêu đề.
+                        onStartPresetRoutine = { routine ->
+                            pendingPresetId = routine.id
                             navigateToTopLevel(TopLevelDestination.LOGGER)
                         }
                     )
@@ -145,6 +152,10 @@ fun FitLogApp(
                     ActiveWorkoutScreen(
                         onWorkoutSaved = {
                             navigateToTopLevel(TopLevelDestination.HISTORY)
+                        },
+                        pendingPreset = findPresetRoutineById(pendingPresetId),
+                        onPresetConsumed = {
+                            pendingPresetId = null
                         }
                     )
                 }
